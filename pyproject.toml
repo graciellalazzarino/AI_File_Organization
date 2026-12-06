@@ -1,6 +1,6 @@
 [project]
 name = "wooa"
-version = "0.2.0"
+version = "0.3.0"
 description = "Windows Optimization and Organization Assistant - local-only file analysis with confirmed actions"
 requires-python = ">=3.12"
 dependencies = [

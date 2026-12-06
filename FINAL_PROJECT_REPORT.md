@@ -1,9 +1,11 @@
 # Windows Optimization and Organization Assistant
 ## CEN 4010 Final Project Solution Design Report
 
-Graciella Lazzarino · December 6, 2026 · Prototype v0.2.0
+Graciella Lazzarino · December 6, 2026 · Prototype v0.3.0
 
-[Source repository](https://github.com/graciellalazzarino/AI_File_Organization) · [Published prototype](https://github.com/graciellalazzarino/AI_File_Organization/releases/tag/v0.2.0)
+**GitHub repository:** [github.com/graciellalazzarino/AI_File_Organization](https://github.com/graciellalazzarino/AI_File_Organization)
+
+**Running prototype:** [download the latest release](https://github.com/graciellalazzarino/AI_File_Organization/releases/latest) and follow the [5 install steps](https://github.com/graciellalazzarino/AI_File_Organization#install-on-a-windows-pc-for-example-your-laptop) to run it on any Windows PC. The walkthrough in §7 shows a normal scan and the problem cases.
 
 ### Scan and review at a glance
 
@@ -31,7 +33,7 @@ A second person had a related problem. He used both Export and Publish on a Word
 
 WOOA helps someone review one folder and, if they want, see which programs are using memory right now. They choose what to scan and decide what to do with the results. WOOA only shows the program list; it never closes programs. I'm not claiming WOOA explains my laptop's hardware problem, speeds it up, or frees up space.
 
-## 2. Solution architecture
+## 2. Solution Architecture
 
 | Stage | What it does |
 |---|---|
@@ -43,9 +45,9 @@ WOOA helps someone review one folder and, if they want, see which programs are u
 
 The AI can only suggest; it can't do anything to files. Accepting a category only records my choice, and moving a file needs its own confirmation. Both WOOA and the AI run only on this computer. My tests check that WOOA only talks to the AI on this computer, but I haven't yet recorded network traffic to prove nothing leaves the machine.
 
-## 3. Requirement analysis
+## 3. Requirement Analysis
 
-| Requirement | What v0.2.0 does | Evidence or gap |
+| Requirement | What v0.3.0 does | Evidence or gap |
 |---|---|---|
 | FR-01 | Chosen folder, preview, file list capped at 500 files | 8 tests, including limits and a Windows junction. |
 | FR-02 / FR-03 | Optional memory summary; protected programs marked | Checked by hand. I haven't compared its numbers with Task Manager or written tests for it yet. |
@@ -117,4 +119,4 @@ For the Word example, a test folder with a document, an exact copy and an edited
 
 - CEN 4010 Assignment 1 discovery record and Assignment 2 Solution Design Report.
 - CEN 4010 Final Project brief and Grading Criteria.
-- [v0.2.0 changelog](https://github.com/graciellalazzarino/AI_File_Organization/blob/v0.2.0/CHANGELOG.md) and [test list](https://github.com/graciellalazzarino/AI_File_Organization/blob/v0.2.0/tests/README.md).
+- [v0.3.0 changelog](https://github.com/graciellalazzarino/AI_File_Organization/blob/v0.3.0/CHANGELOG.md), [test list](https://github.com/graciellalazzarino/AI_File_Organization/blob/v0.3.0/tests/README.md) and [code review](https://github.com/graciellalazzarino/AI_File_Organization/blob/v0.3.0/CODE_REVIEW.md).

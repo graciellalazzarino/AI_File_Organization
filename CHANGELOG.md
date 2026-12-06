@@ -4,7 +4,7 @@ Each release is listed here, newest first. Version numbers follow `MAJOR.MINOR.P
 - a new feature bumps MINOR (0.1.0 → 0.2.0)
 - a fix only bumps PATCH (0.2.0 → 0.2.1)
 
-## [Unreleased]
+## [0.3.0] - 2026-12-06
 
 ### Fixed (from the author's line-by-line code review, see CODE_REVIEW.md)
 - **Undo** now checks the same folder boundaries as Move: both paths must stay inside the scanned folder, with no links in the folder chain.

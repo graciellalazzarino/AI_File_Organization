@@ -1,6 +1,6 @@
 # Windows Optimization and Organization Assistant (WOOA)
 
-CEN 4010 Final Project prototype. WOOA scans a folder you choose on your Windows PC, finds exact duplicate files, groups files by type, suggests categories with an optional local AI, and lets you flag, move or recycle files. Each move or recycle needs your own confirmation. The app and optional inference run on your own computer. Version 0.2.0 keeps extracted text in the local report database and includes it in JSON exports.
+CEN 4010 Final Project prototype. WOOA scans a folder you choose on your Windows PC, finds exact duplicate files, groups files by type, suggests categories with an optional local AI, and lets you flag, move or recycle files. Each move or recycle needs your own confirmation. The app and optional inference run on your own computer. Since version 0.2.0, the text WOOA reads is kept in its local database and included in exports.
 
 ## Install on a Windows PC (for example, your laptop)
 
@@ -104,7 +104,7 @@ The store defaults to `%LOCALAPPDATA%\WOOA\wooa.db`. Override it with `--store P
 
 ## Test and demonstrate
 
-The [v0.2.0 release](https://github.com/graciellalazzarino/AI_File_Organization/releases/tag/v0.2.0) is a fixed version for evaluation. To run the fixture suite from the project folder:
+The [v0.3.0 release](https://github.com/graciellalazzarino/AI_File_Organization/releases/tag/v0.3.0) is the fixed version for evaluation. To run the tests from the project folder:
 
 ~~~powershell
 python -m pip install -e ".[dev]"

@@ -6,7 +6,7 @@ decision; files are changed only through the separately confirmed Move/Recycle
 flow (wooa/actions.py). It never terminates processes or permanently deletes.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 # Version identifiers recorded on every recommendation (NFR-04, NFR-11).
 # Bump the matching value whenever a rule, prompt or extractor changes.
