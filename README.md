@@ -8,7 +8,7 @@ CEN 4010 Final Project prototype. WOOA scans a folder you choose on your Windows
 Download it from [python.org/downloads](https://www.python.org/downloads/) and run the installer. **Tick "Add python.exe to PATH"** on the first screen.
 
 **2. Download WOOA**
-Go to the [latest release](https://github.com/graciellalazzarino/AI_File_Organization/releases/latest) and download the **Source code (zip)**. Or, on the main repository page, click **Code → Download ZIP**.
+**[⬇ Download WOOA (ZIP)](https://github.com/graciellalazzarino/AI_File_Organization/archive/refs/heads/main.zip)**. This link always gets the newest version. (You can also click **Code → Download ZIP** on this page. Older versions are under [Releases](https://github.com/graciellalazzarino/AI_File_Organization/releases) / [Tags](https://github.com/graciellalazzarino/AI_File_Organization/tags).)
 Right-click the ZIP → **Extract All…**, and put the folder somewhere you'll find it, such as `Documents\WOOA`.
 
 **3. Run setup once**
