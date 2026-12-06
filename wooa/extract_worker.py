@@ -84,7 +84,7 @@ def main(argv: list[str]) -> None:
         elif ext == ".pdf":
             parts = extract_pdf(data)
             if parts == "encrypted":
-                return _limit("UNSUPPORTED_FORMAT", "encrypted PDF is not supported")
+                return _limit("ACCESS_DENIED", "password-protected PDF; WOOA can't open it")
         elif ext == ".docx":
             parts = extract_docx(data, max_unz)
             if parts == "too_big":
@@ -92,9 +92,9 @@ def main(argv: list[str]) -> None:
         else:
             return _limit("UNSUPPORTED_FORMAT", f"'{ext or 'no extension'}' files are not extracted")
     except zipfile.BadZipFile:
-        return _limit("UNSUPPORTED_FORMAT", "malformed DOCX (not a valid zip package)")
+        return _limit("FILE_DAMAGED", "file is broken or damaged (not a valid Word document)")
     except Exception as e:  # malformed input: report, never crash the pipeline
-        return _limit("UNSUPPORTED_FORMAT", f"could not parse file: {type(e).__name__}")
+        return _limit("FILE_DAMAGED", f"file is broken or damaged ({type(e).__name__})")
 
     if ext == ".pdf" and not any(t.strip() for _, t in parts):
         return _limit("UNSUPPORTED_FORMAT", "PDF has no text layer (image-only); OCR is not performed")

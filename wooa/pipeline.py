@@ -106,8 +106,5 @@ def run(request: ScanRequest, preview: ScopePreview, planned: list[PlannedFile],
     except KeyboardInterrupt:
         report.job_status = "cancelled"
         report.limitations.append(StageError(code=ErrorCode.LIMIT_EXCEEDED, message="cancelled by user"))
-    finally:
-        # Transient document text is cleared when the job ends (design 7.3).
-        for e in report.evidence:
-            e.text = ""
+    # Document text is kept with the report (design change 2026-12-06, FR-08).
     return report

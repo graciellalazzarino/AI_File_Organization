@@ -1,52 +1,54 @@
-"""C8 store, review and export - FR-06, FR-08, NFR-02, NFR-12."""
+"""C8 store, review and export - FR-06, FR-08, NFR-02, NFR-12.
+
+Every expected result was decided by the author (AGENTS.md rule 6) on 2026-12-06.
+"""
 
 import sqlite3
 
-import pytest
-
-from tests.helpers import TODO, make_files, tree_fingerprint
-from wooa.models import AnalysisReport, Recommendation, ScanRequest, ScopePreview
+from tests.helpers import make_files, tree_fingerprint
+from wooa.models import AnalysisReport, Recommendation, ScanRequest, ScopePreview, TextEvidence
 from wooa.store import RevisionConflict
+
+DOCUMENT_SENTENCE = "a sentence that only appears inside the document"
 
 
 def tiny_report(root="C:/demo") -> AnalysisReport:
     rec = Recommendation(id="cat-f0001", kind="category_placement", title="t", source_refs=["f0001"],
                          rationale="r", likely_consequence="c", uncertainty="low",
                          proposed_category="coursework", method="m", versions={})
+    ev = TextEvidence(file_id="f0001", content_hash="x", extractor_version="test", refs=["page 1"],
+                      text="[page 1]\n" + DOCUMENT_SENTENCE, char_count=len(DOCUMENT_SENTENCE))
     return AnalysisReport(
         request=ScanRequest(authorized_root=root, category_ids=["coursework", "finance"]),
         scope=ScopePreview(authorized_root=root, include_processes=False, files=[], total_bytes=0,
                            exclusions=[]),
+        evidence=[ev],
         recommendations=[rec])
 
 
-@pytest.mark.skip(reason=TODO)
-def test_accept_then_status(store):
+def test_1_accept_then_status(store):
     r = tiny_report()
     store.save_report(r)
     store.review(r.report_id, "cat-f0001", "accepted", expected_revision=1)
     status = store.load_report(r.report_id).recommendations[0].review_status
-    expected = None  # TODO
-    assert status == expected
+    assert status == "accepted"
 
 
-@pytest.mark.skip(reason=TODO)
-def test_correction_creates_revision(store):
+def test_2_correction_creates_accepted_revision(store):
     r = tiny_report()
     store.save_report(r)
     store.review(r.report_id, "cat-f0001", "corrected", 1, {"category": "finance"})
     current = store.load_report(r.report_id).recommendations[0]
     revs, events = store.history(r.report_id, "cat-f0001")
-    expected_revision = None  # TODO
-    expected_status = None  # TODO
-    expected_history_length = None  # TODO: number of stored revisions
-    assert current.revision == expected_revision
-    assert current.review_status == expected_status
-    assert len(revs) == expected_history_length
+    # Author: version 2, counts as accepted (you chose it yourself), and both
+    # versions stay in history (NFR-12) - the page only shows the newest.
+    assert current.revision == 2
+    assert current.review_status == "accepted"
+    assert current.proposed_category == "finance"
+    assert len(revs) == 2
 
 
-@pytest.mark.skip(reason=TODO)
-def test_stale_revision(store):
+def test_3_stale_tab_is_refused(store):
     r = tiny_report()
     store.save_report(r)
     store.review(r.report_id, "cat-f0001", "corrected", 1, {"category": "finance"})
@@ -55,12 +57,11 @@ def test_stale_revision(store):
         store.review(r.report_id, "cat-f0001", "accepted", expected_revision=1)
     except RevisionConflict:
         raised = True
-    expected = None  # TODO: True or False
-    assert raised == expected
+    # Author: refuse the click from the out-of-date tab (the page then refreshes itself).
+    assert raised is True
 
 
-@pytest.mark.skip(reason=TODO)
-def test_history_cannot_be_deleted(store):
+def test_4_history_cannot_be_deleted(store):
     r = tiny_report()
     store.save_report(r)
     store.review(r.report_id, "cat-f0001", "deferred", 1)
@@ -70,23 +71,21 @@ def test_history_cannot_be_deleted(store):
             store.db.execute("DELETE FROM review_events")
     except sqlite3.IntegrityError:
         blocked = True
-    expected = None  # TODO: True or False
-    assert blocked == expected
+    # Author: nothing may be deleted without the user's permission.
+    assert blocked is True
 
 
-@pytest.mark.skip(reason=TODO)
-def test_export_excludes_document_text(store, tmp_path):
+def test_5_export_includes_document_text(store, tmp_path):
     r = tiny_report()
     store.save_report(r)
     out = store.export(r.report_id, tmp_path / "report.json")
     text = out.read_text(encoding="utf-8")
-    secret = "a sentence that would only appear inside a document"
-    expected = None  # TODO: True or False
-    assert (secret in text) == expected
+    # Author (design change to FR-08): the export is the finished record of the
+    # scan, including the text WOOA read from each document.
+    assert DOCUMENT_SENTENCE in text
 
 
-@pytest.mark.skip(reason=TODO)
-def test_full_scan_leaves_inputs_unchanged(tmp_path, store):
+def test_6_full_scan_leaves_inputs_unchanged(tmp_path, store):
     """NFR-02: before/after fingerprints of every input file."""
     from wooa import pipeline
     from wooa.models import ScanLimits
@@ -99,5 +98,5 @@ def test_full_scan_leaves_inputs_unchanged(tmp_path, store):
     report = pipeline.run(req, preview, planned, use_ai=False, log=lambda *_: None)
     store.save_report(report)
     after = tree_fingerprint(root)
-    expected = None  # TODO: True or False for "before == after"
-    assert (before == after) == expected
+    # Author: with no actions chosen by the user, every file is exactly unchanged.
+    assert before == after

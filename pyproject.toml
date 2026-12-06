@@ -1,7 +1,7 @@
 [project]
 name = "wooa"
-version = "0.1.0"
-description = "Windows Optimization and Organization Assistant - read-only, local-only analysis pipeline"
+version = "0.2.0"
+description = "Windows Optimization and Organization Assistant - local-only file analysis with confirmed actions"
 requires-python = ">=3.12"
 dependencies = [
     "psutil>=7.0",

@@ -109,4 +109,4 @@ The store defaults to `%LOCALAPPDATA%\WOOA\wooa.db`. Override it with `--store P
 - **Model-proposed new categories (FR-05)** are not implemented. The model only picks from the user's categories or abstains.
 - **Process explanations by the model** are not implemented. Process explanations come from a fixed table in C3.
 - Network-capture privacy check, NFR timings on the minimum configuration, the category-accuracy evaluation and the usability pilot are not done.
-- The fixture test suite is still to be written (see `tests/README.md` and AGENTS.md rule 6).
+- The fixture suite (48 tests, all passing; see [tests/README.md](tests/README.md)) covers each stage's rules. It doesn't yet cover the web server, the Move/Recycle actions, or the measured performance targets.

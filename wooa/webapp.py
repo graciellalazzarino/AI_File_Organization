@@ -257,6 +257,7 @@ def build_view(store: Store, report_id: str) -> dict:
             state[a["file_id"]] = {"status": "present", "current": a["destination"], "action_id": None}
     dup_of = _live_duplicates(report, path_of, state)
     ai_rejected = {(j.candidate or {}).get("file_id") for j in report.rejections}
+    truncated = {e.file_id for e in report.evidence if e.truncated}
 
     sections: dict[str, list] = {name: [] for name, _ in TYPE_GROUPS}
     sections["Other"] = []
@@ -267,7 +268,8 @@ def build_view(store: Store, report_id: str) -> dict:
             "folder": str(Path(f.rel_path).parent).replace("\\", "/"), "size": f.size, "mtime_ns": f.mtime_ns,
             "read_status": f.read_status, "duplicate": dup_of.get(f.file_id), "category": cat_of.get(f.file_id),
             "problems": problems.get(f.file_id, []), "flag": flags.get(f.rel_path),
-            "ai_rejected": f.file_id in ai_rejected, "empty": f.size == 0, **st,
+            "ai_rejected": f.file_id in ai_rejected, "empty": f.size == 0,
+            "truncated": f.file_id in truncated, **st,
         })
 
     snap = report.snapshot

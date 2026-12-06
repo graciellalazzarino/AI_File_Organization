@@ -339,6 +339,7 @@ function fileLines(f) {
   if (d && (d.active ?? d.others.length > 0)) lines.push(['👯', 'Identical copy: ' + d.others.join(', '), 'dup']);
   else if (d && f.status !== 'recycled' && (d.recycled_twins || []).length) lines.push(['✔', 'Its identical copy is in the Recycle Bin. This is now the only copy.', 'done']);
   if (f.status !== 'present') return lines;  // moved/recycled: only say where it went
+  if (f.truncated) lines.push(['✂', 'Cut short: only the first part of this long file was read for the AI.', '']);
   if (f.empty) lines.push(['🗒', 'Empty file (0 bytes). It may be a placeholder some program needs.', '']);
   if (!c && f.ai_rejected) lines.push(['🏷', 'No category: the AI\'s answer failed the safety check.', '']);
   if (c) {
@@ -357,7 +358,8 @@ function plainProblem(p) {
   const msg = p.replace(/^[A-Z_]+: /, '');
   if (/image-only/.test(msg)) return 'This PDF is a scanned image, so its text could not be read.';
   if (/legacy Word/.test(msg)) return 'Old .doc format: contents could not be read (save it as .docx).';
-  if (/encrypted/.test(msg)) return 'This PDF is password-protected, so its text could not be read.';
+  if (/password-protected|encrypted/.test(msg)) return 'This PDF is password-protected, so its text could not be read.';
+  if (/broken or damaged/.test(msg)) return 'This file is broken or damaged, so it could not be opened.';
   if (/re-checked/.test(msg)) return 'This file was edited during the scan. WOOA re-checked it, and the results use its newest version.';
   if (/changed/.test(msg)) return 'The file changed while WOOA was reading it. Scan again to check it.';
   if (/access denied/i.test(msg)) return 'Windows did not allow this file to be read.';
@@ -403,7 +405,12 @@ async function review(f, c, decision, category) {
            defer: `${f.name}: saved to decide later.`,
            correct: `${f.name}: category changed to "${category}". The file was not moved.`}[decision]);
     await loadReport(view.report.report_id);
-  } catch (e) { toast(e.message); }
+  } catch (e) {
+    if (/REVISION_CONFLICT/.test(e.message)) {  // this tab was out of date: refresh it
+      await loadReport(view.report.report_id);
+      toast(`${f.name} was changed in another window. The page now shows the latest version, so try again.`);
+    } else toast(e.message);
+  }
 }
 let flagTarget = null;
 function openFlag(f) { flagTarget = f; $('flagFile').textContent = f.rel_path; $('flagNote').value = ''; $('flagDlg').showModal(); }

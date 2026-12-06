@@ -37,6 +37,7 @@ class ErrorCode(StrEnum):
     ACCESS_DENIED = "ACCESS_DENIED"
     SOURCE_CHANGED = "SOURCE_CHANGED"
     UNSUPPORTED_FORMAT = "UNSUPPORTED_FORMAT"
+    FILE_DAMAGED = "FILE_DAMAGED"  # added 2026-12-06 (author): the file itself is broken
     LIMIT_EXCEEDED = "LIMIT_EXCEEDED"
     MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
     INVALID_CANDIDATE = "INVALID_CANDIDATE"
@@ -160,8 +161,9 @@ class TextEvidence(Strict):
     content_hash: str | None
     extractor_version: str
     refs: list[str] = Field(default_factory=list)  # "page 1", "paragraph 3", ...
-    # Transient: never written to the store or the export.
-    text: str = Field(default="", exclude=True)
+    # Design change (author, 2026-12-06, FR-08): the text WOOA read is kept in the
+    # local store and included in the export, like a full receipt of the scan.
+    text: str = ""
     char_count: int = 0
     truncated: bool = False
     read_status: Literal["ok", "error"] = "ok"

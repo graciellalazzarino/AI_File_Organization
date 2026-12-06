@@ -212,7 +212,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("rec")
     s.set_defaults(func=cmd_history)
 
-    s = sub.add_parser("export", help="write the report as JSON (document text excluded)")
+    s = sub.add_parser("export", help="write the full report as JSON, including the document text WOOA read")
     s.add_argument("report")
     s.add_argument("dest")
     s.add_argument("--redact-paths", action="store_true")

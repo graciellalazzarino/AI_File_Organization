@@ -3,7 +3,8 @@
 - Review events are append-only (enforced by SQLite triggers); current status
   is derived by replaying them (NFR-12).
 - A correction creates a new pending revision; the old decision stays in history.
-- Document text is never stored (TextEvidence.text is excluded from dumps).
+- Document text WOOA read is stored with the report and included in the
+  export (design change 2026-12-06, FR-08).
 - Export writes a temp file and atomically replaces the destination.
 """
 
@@ -160,6 +161,14 @@ class Store:
                 })
                 self.db.execute("INSERT INTO recommendations VALUES (?, ?, ?, ?)",
                                 (rid, rec_id, revised.revision, revised.model_dump_json()))
+                # Design change (author, 2026-12-06): a category the user sets themself
+                # counts as accepted - it's recorded as a second, append-only event.
+                accept = ReviewEvent(report_id=rid, recommendation_id=rec_id,
+                                     expected_revision=revised.revision, decision="accepted")
+                self.db.execute("INSERT INTO review_events VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                (accept.event_id, rid, rec_id, revised.revision, "accepted", None,
+                                 accept.timestamp.isoformat()))
+                revised.review_status = "accepted"
                 return revised
         rec.review_status = decision
         return rec
@@ -222,10 +231,10 @@ class Store:
     # ----------------------------------------------------------------- export
     def export(self, report_id: str, dest: Path, redact_paths: bool = False) -> Path:
         report = self.load_report(report_id)
-        data = json.loads(report.model_dump_json())  # evidence text already excluded
+        data = json.loads(report.model_dump_json())  # includes the document text WOOA read
         data["review_history"] = [json.loads(e.model_dump_json()) for e in self._events(report.report_id)]
-        data["export_note"] = ("Recommendations only. No file or process was changed. "
-                               "Document contents are excluded.")
+        data["export_note"] = ("Full record of the scan, including the text WOOA read from each document. "
+                               "Share it only with people who may see those documents.")
         if redact_paths:
             root = data["scope"]["authorized_root"]
             data["scope"]["authorized_root"] = data["request"]["authorized_root"] = "<selected folder>"
