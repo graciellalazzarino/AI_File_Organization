@@ -339,6 +339,7 @@ function fileLines(f) {
   if (d && (d.active ?? d.others.length > 0)) lines.push(['👯', 'Identical copy: ' + d.others.join(', '), 'dup']);
   else if (d && f.status !== 'recycled' && (d.recycled_twins || []).length) lines.push(['✔', 'Its identical copy is in the Recycle Bin. This is now the only copy.', 'done']);
   if (f.status !== 'present') return lines;  // moved/recycled: only say where it went
+  if (f.empty) lines.push(['🗒', 'Empty file (0 bytes). It may be a placeholder some program needs.', '']);
   if (!c && f.ai_rejected) lines.push(['🏷', 'No category: the AI\'s answer failed the safety check.', '']);
   if (c) {
     const userSet = c.method === 'user correction';
@@ -357,7 +358,8 @@ function plainProblem(p) {
   if (/image-only/.test(msg)) return 'This PDF is a scanned image, so its text could not be read.';
   if (/legacy Word/.test(msg)) return 'Old .doc format: contents could not be read (save it as .docx).';
   if (/encrypted/.test(msg)) return 'This PDF is password-protected, so its text could not be read.';
-  if (/changed/.test(msg)) return 'The file changed during the scan. Scan again to check it.';
+  if (/re-checked/.test(msg)) return 'This file was edited during the scan. WOOA re-checked it, and the results use its newest version.';
+  if (/changed/.test(msg)) return 'The file changed while WOOA was reading it. Scan again to check it.';
   if (/access denied/i.test(msg)) return 'Windows did not allow this file to be read.';
   return msg.charAt(0).toUpperCase() + msg.slice(1);
 }

@@ -267,7 +267,7 @@ def build_view(store: Store, report_id: str) -> dict:
             "folder": str(Path(f.rel_path).parent).replace("\\", "/"), "size": f.size, "mtime_ns": f.mtime_ns,
             "read_status": f.read_status, "duplicate": dup_of.get(f.file_id), "category": cat_of.get(f.file_id),
             "problems": problems.get(f.file_id, []), "flag": flags.get(f.rel_path),
-            "ai_rejected": f.file_id in ai_rejected, **st,
+            "ai_rejected": f.file_id in ai_rejected, "empty": f.size == 0, **st,
         })
 
     snap = report.snapshot

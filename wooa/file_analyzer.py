@@ -6,8 +6,10 @@ Rules (design 7.4 rule 3):
 - Group by size, hash candidates with BLAKE2b, then CONFIRM by full byte
   comparison. A hash match alone never forms a group.
 - Filenames, timestamps and "(1)" suffixes are never used as evidence.
-- A file whose size/mtime differs from the preview, or changes while being
-  read, is excluded with SOURCE_CHANGED and never grouped.
+- Empty (0-byte) files are never grouped; they are labelled separately.
+- A file whose size/mtime differs from the preview is re-checked with its
+  current contents and reported with a SOURCE_CHANGED warning (design change
+  2026-12-06). A file that changes WHILE being read is excluded and never grouped.
 - Files are only ever opened read-only. Nothing here writes, moves or deletes.
 """
 
@@ -54,7 +56,7 @@ def _open_checked(root: Path, rec: FileRecord):
                                            message="access denied"))
     except FileNotFoundError:
         raise RecordFailed(rec, StageError(code=ErrorCode.SOURCE_CHANGED, source_ref=rec.file_id,
-                                           message="file disappeared after preview"))
+                                           message="file can no longer be found (deleted or moved after the preview)"))
     except OSError as e:
         raise RecordFailed(rec, StageError(code=ErrorCode.ACCESS_DENIED, source_ref=rec.file_id,
                                            message=f"cannot open: {e.strerror}"))
@@ -147,13 +149,47 @@ def _still_unchanged(root: Path, rec: FileRecord) -> bool:
     return st.st_size == rec.size and st.st_mtime_ns == rec.mtime_ns and not is_reparse_point(st)
 
 
+def _refresh_changed(root: Path, records: list[FileRecord], errors: list[StageError]) -> None:
+    """Design change (author, 2026-12-06), revising NFR-05.
+
+    A file that changed between the preview and this check is NOT excluded any
+    more: its size/mtime are refreshed so its *current* contents are compared,
+    and a SOURCE_CHANGED warning tells the user it changed. A file that changes
+    WHILE being read is still excluded (_check_unchanged), and Move/Recycle
+    re-check the file against this refreshed record before acting.
+    """
+    for r in records:
+        if r.read_status != "ok":
+            continue
+        try:
+            st = os.stat(root / r.rel_path, follow_symlinks=False)
+        except FileNotFoundError:
+            continue  # handled later as "file disappeared after preview"
+        except OSError:
+            continue  # handled later when the file is opened
+        if is_reparse_point(st):
+            continue  # handled later: links are never followed
+        if st.st_size != r.size or st.st_mtime_ns != r.mtime_ns:
+            r.size, r.mtime_ns = st.st_size, st.st_mtime_ns
+            errors.append(StageError(code=ErrorCode.SOURCE_CHANGED, source_ref=r.file_id,
+                                     message="changed after the preview; WOOA re-checked its current contents"))
+
+
 def verify(root: Path, records: list[FileRecord]) -> tuple[list[DuplicateGroup], list[StageError]]:
     errors: list[StageError] = []
+    _refresh_changed(root, records, errors)
 
     by_size: dict[int, list[FileRecord]] = defaultdict(list)
     for r in records:
-        if r.read_status == "ok":
-            by_size[r.size].append(r)
+        if r.read_status != "ok":
+            continue
+        if r.size == 0:
+            # Design change (author, 2026-12-06): empty files are not reported as
+            # duplicates of each other. They are often deliberate placeholders and
+            # removing "copies" frees no space; the UI labels them "Empty file".
+            r.hash_note = "empty file (0 bytes): not compared as a duplicate"
+            continue
+        by_size[r.size].append(r)
 
     by_hash: dict[str, list[FileRecord]] = defaultdict(list)
     for size, group in by_size.items():

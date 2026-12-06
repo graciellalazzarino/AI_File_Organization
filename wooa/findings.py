@@ -8,7 +8,7 @@ can never hide a measured finding (design 7.4 "Deterministic fact path").
 from __future__ import annotations
 
 from . import RULES_VERSION
-from .models import (DuplicateGroup, FileRecord, ProcessSnapshot, Recommendation, StageError,
+from .models import (DuplicateGroup, ErrorCode, FileRecord, ProcessSnapshot, Recommendation, StageError,
                      TextEvidence)
 
 MB = 1024 * 1024
@@ -98,6 +98,21 @@ def read_failure_findings(errors: list[StageError], evidence: list[TextEvidence]
             continue
         seen.add(key)
         where = files[err.source_ref].rel_path if err.source_ref in files else (err.source_ref or "scan")
+        rec = files.get(err.source_ref)
+        if err.code == ErrorCode.SOURCE_CHANGED and rec is not None and rec.read_status == "ok":
+            # Warning, not a failure: the file was re-checked with its current contents.
+            recs.append(Recommendation(
+                id=f"err-{len(recs) + 1:03d}",
+                kind="read_failure",
+                title=f"Edited during the scan: {where}",
+                source_refs=[err.source_ref],
+                rationale="This file changed after the scan started. WOOA re-checked it, and the results use its newest version.",
+                likely_consequence="Nothing was changed by WOOA. If you're still editing the file, scan again when you're done.",
+                uncertainty="low",
+                method="pipeline change check",
+                versions={"rules": RULES_VERSION},
+            ))
+            continue
         recs.append(Recommendation(
             id=f"err-{len(recs) + 1:03d}",
             kind="read_failure",
