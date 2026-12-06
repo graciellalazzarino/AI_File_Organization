@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WOOA Report Viewer</title>
+<!--
+  Read-only viewer for reports exported with `python -m wooa export`.
+  The JSON file is read locally in the browser. This page makes no network
+  requests, loads no external scripts, and cannot change files or review
+  decisions (record those with the CLI). All report text is inserted with
+  textContent, so content inside a report is never run as code.
+-->
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f4;color:#142b30;font:16px/1.55 system-ui,sans-serif}
+header{background:#143c42;color:#fff;padding:40px max(6vw,16px)}header p{color:#bce6df;margin:0}
+h1{font-size:clamp(2rem,5vw,3.2rem);line-height:1.1;margin:8px 0 20px;letter-spacing:-.04em}
+main{max-width:1180px;margin:auto;padding:24px 16px 64px}
+.actions,.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+button,input,select,.upload{font:inherit;border-radius:8px;padding:8px 12px;border:1px solid #91a9ab;background:#fff;color:#142b30}
+button,.upload{cursor:pointer;font-weight:650}.upload{display:inline-flex;background:#b7f1de;border-color:#b7f1de}
+.upload input{position:absolute;opacity:0;width:1px;height:1px}.upload:focus-within,:focus-visible{outline:3px solid #b96e27;outline-offset:3px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:18px 0 24px}
+.stat,section{background:#fff;border:1px solid #d2dde0;border-radius:14px;padding:18px}.stat strong{display:block;font-size:2rem}
+section{margin-block:16px}h2{margin:0 0 12px}label{display:grid;gap:4px}.filters input{width:min(360px,80vw)}
+.item{border-top:1px solid #d2dde0;padding:14px 0;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:650}
+.meta{color:#425f66;font-size:.9rem}.item p{margin:8px 0}.error{color:#9a2720;font-weight:650}code{overflow-wrap:anywhere}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.badge{font-size:.78rem;font-weight:650;border-radius:999px;padding:2px 9px;background:#e3ecee}
+.badge.fact{background:#d6ecff;color:#0d3b66}.badge.ai{background:#ffe7c7;color:#6b3a00}
+.badge.accepted{background:#cdeedd;color:#14532d}.badge.rejected{background:#f8d4d1;color:#7f1d1d}.badge.deferred{background:#ece4f7;color:#4c1d95}
+.summary{display:grid;gap:4px}.summary span{color:#425f66}
+@media (max-width:480px){header{padding:28px 16px}}
+</style>
+<header><p>WOOA · Local report viewer</p><h1>Scan Report Viewer</h1>
+<div class="actions"><label class="upload">Open report JSON<input id="upload" type="file" accept=".json,application/json"></label><button id="demo">Load sample report</button></div></header>
+<main><p id="status" role="status"></p><p id="error" class="error" role="alert"></p>
+<section id="overview" class="summary"></section>
+<div id="stats" class="stats"></div>
+<section><h2>Browse results</h2><div class="filters">
+<label>Search<input id="search" type="search" placeholder="File name, category, process or finding"></label>
+<label>View<select id="view">
+<option value="all">All recommendations</option><option value="duplicates">Duplicates</option><option value="categories">Categories</option>
+<option value="processes">Processes</option><option value="failures">Read failures</option>
+<option value="rejected">Rejected AI candidates</option><option value="limitations">Limitations</option><option value="files">Files</option>
+</select></label></div><p id="count" class="meta" aria-live="polite"></p><div id="items"></div></section>
+<section><h2>Open a scan from WOOA</h2><p>Export a report with <code>python -m wooa export latest C:\Users\&lt;you&gt;\Desktop\report.json --redact-paths</code>, then open that JSON above. The export must be outside the scanned folder.</p>
+<p>This viewer is read-only. Record accept / reject / defer / correct decisions with <code>python -m wooa review</code>; accepting never performs an action.</p></section></main>
+<script>
+const byId = id => document.getElementById(id);
+const list = v => Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : [];
+const str = v => typeof v === 'string' || typeof v === 'number' ? String(v) : '';
+function node(tag, text, className) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  if (className) el.className = className;
+  return el;
+}
+
+// Shaped like a real `wooa export` (same field names), with made-up values.
+const sample = {
+  report_id: 'rpt_sample', created_at: '2026-12-06T03:38:20Z', job_status: 'partial',
+  ai_status: 'ran: 2 candidates, 1 accepted by validator, 1 rejected; model=llama3.2:1b',
+  scope: {authorized_root: '<selected folder>'},
+  files: [{file_id:'f0001', rel_path:'lecture-notes.txt', size:69}, {file_id:'f0002', rel_path:'archive/lecture-notes.txt', size:69},
+          {file_id:'f0003', rel_path:'scanned-handout.pdf', size:812}, {file_id:'f0004', rel_path:'injection.txt', size:95}],
+  recommendations: [
+    {id:'err-001', kind:'read_failure', title:'Could not fully analyze: scanned-handout.pdf', rationale:'UNSUPPORTED_FORMAT: PDF has no text layer (image-only); OCR is not performed.',
+     likely_consequence:'Results that depend on reading this item are incomplete. It was not modified.', uncertainty:'low', priority:1, review_status:'pending_review', revision:1, from_model:false, source_refs:['f0003'], method:'pipeline limitation record'},
+    {id:'dup-dup001', kind:'duplicate_group', title:'2 byte-identical files (69 bytes each)', rationale:'These files have identical content, confirmed by a full byte-for-byte comparison (names were not used): lecture-notes.txt; archive/lecture-notes.txt',
+     likely_consequence:'If only one copy were kept, about 69 bytes would be redundant. Nothing is deleted by this tool.', uncertainty:'low', priority:2, review_status:'deferred', revision:1, from_model:false, source_refs:['dup001','f0001','f0002'], method:'size -> blake2b -> full byte comparison'},
+    {id:'cat-f0001', kind:'category_placement', title:"Suggest category 'coursework' for lecture-notes.txt", rationale:'The document contains lecture notes for a course.',
+     likely_consequence:'If accepted, this placement is recorded in the plan only; the file is not moved.', uncertainty:'low', priority:3, review_status:'accepted', revision:1, from_model:true, proposed_category:'coursework', source_refs:['f0001','f0001#lines 1-1'], method:'local model category proposal'}
+  ],
+  rejections: [{candidate:{file_id:'f0004'}, code:'INVALID_CANDIDATE', reason:"prohibited advice or command-like text: 'delete'"}],
+  limitations: [{code:'UNSUPPORTED_FORMAT', message:'PDF has no text layer (image-only); OCR is not performed', source_ref:'f0003'}],
+  review_history: []
+};
+
+const GROUP = {duplicate_group:'duplicates', category_placement:'categories', manual_review:'categories',
+               process_review:'processes', read_failure:'failures'};
+let rows = [];
+
+function openReport(report, label) {
+  if (!report || typeof report !== 'object' || Array.isArray(report)) throw new Error('The report must be a JSON object.');
+  if (!Array.isArray(report.recommendations) && !Array.isArray(report.files))
+    throw new Error('This JSON is not a WOOA export (no recommendations or files).');
+  const recs = list(report.recommendations).map(r => ({
+    group: GROUP[str(r.kind)] || 'other',
+    title: str(r.title) || str(r.id) || 'Recommendation',
+    badges: [
+      r.from_model === true ? ['AI SUGGESTION','ai'] : ['FACT-BASED','fact'],
+      [str(r.review_status).replaceAll('_',' ') || 'pending review', str(r.review_status)],
+      ['uncertainty ' + (str(r.uncertainty) || 'unknown'), ''],
+      ['rev ' + (str(r.revision) || '1'), ''],
+      ['#' + str(r.priority), '']
+    ],
+    lines: [
+      ['Why', str(r.rationale)],
+      ['Likely consequence', str(r.likely_consequence)],
+      ['Proposed category', str(r.proposed_category)],
+      ['Evidence', Array.isArray(r.source_refs) ? r.source_refs.map(str).join(', ') : ''],
+      ['Method', str(r.method)],
+      ['ID', str(r.id)]
+    ]
+  }));
+  const rejected = list(report.rejections).map(j => ({
+    group: 'rejected', title: 'Rejected candidate for ' + (str(j.candidate && j.candidate.file_id) || 'unknown file'),
+    badges: [[str(j.code), 'rejected']], lines: [['Reason', str(j.reason)]]
+  }));
+  const limits = list(report.limitations).map(l => ({
+    group: 'limitations', title: str(l.code) || 'Limitation', badges: [],
+    lines: [['Detail', str(l.message)], ['Source', str(l.source_ref)]]
+  }));
+  const files = list(report.files).map(f => ({
+    group: 'files', title: str(f.rel_path) || 'File',
+    badges: f.read_status === 'error' ? [['read error','rejected']] : [],
+    lines: [['Size', typeof f.size === 'number' ? f.size.toLocaleString() + ' bytes' : 'unavailable'],
+            ['Content hash', str(f.content_hash) || str(f.hash_note)], ['ID', str(f.file_id)]]
+  }));
+  rows = recs.concat(rejected, limits, files);
+
+  const ov = byId('overview');
+  ov.replaceChildren(
+    node('strong', 'Report ' + (str(report.report_id) || '(no id)') + ' · status ' + (str(report.job_status) || 'unknown')),
+    node('span', 'Created: ' + (str(report.created_at) || 'unknown')),
+    node('span', 'Folder: ' + str(report.scope && report.scope.authorized_root)),
+    node('span', 'AI: ' + (str(report.ai_status) || 'not recorded')),
+    node('span', 'Review decisions recorded: ' + list(report.review_history).length));
+
+  byId('stats').replaceChildren(...[
+    ['Files', files.length],
+    ['Duplicate groups', recs.filter(r => r.group === 'duplicates').length],
+    ['AI suggestions', list(report.recommendations).filter(r => r.from_model === true).length],
+    ['Rejected AI candidates', rejected.length],
+    ['Limitations', limits.length],
+    ['Recommendations', recs.length]
+  ].map(([title, value]) => {
+    const card = node('div', '', 'stat');
+    card.append(node('span', title), node('strong', value.toLocaleString()));
+    return card;
+  }));
+  byId('status').textContent = label;
+  byId('error').textContent = '';
+  byId('search').value = '';
+  byId('view').value = recs.length ? 'all' : 'files';
+  render();
+}
+
+function render() {
+  const q = byId('search').value.trim().toLowerCase();
+  const view = byId('view').value;
+  const recGroups = ['duplicates','categories','processes','failures','other'];
+  const matches = rows.filter(row => (view === 'all' ? recGroups.includes(row.group) : row.group === view)
+    && [row.title, ...row.lines.map(l => l[1]), ...row.badges.map(b => b[0])].some(v => v.toLowerCase().includes(q)));
+  byId('count').textContent = matches.length > 250
+    ? 'Showing the first 250 of ' + matches.length + ' results. Refine your search to see the rest.'
+    : matches.length + (matches.length === 1 ? ' result' : ' results');
+  byId('items').replaceChildren(...matches.slice(0, 250).map(row => {
+    const item = node('details', '', 'item');
+    const sum = node('summary', row.title);
+    item.append(sum);
+    if (row.badges.length) {
+      const b = node('div', '', 'badges');
+      row.badges.forEach(([text, cls]) => b.append(node('span', text, 'badge ' + cls)));
+      item.append(b);
+    }
+    row.lines.filter(l => l[1]).forEach(([k, v]) => {
+      const p = node('p', '');
+      p.append(node('strong', k + ': '), document.createTextNode(v));
+      item.append(p);
+    });
+    return item;
+  }));
+}
+
+let request = 0;
+byId('upload').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  const current = ++request;
+  try {
+    if (file.size > 25 * 1024 * 1024) throw new Error('Choose a report smaller than 25 MB.');
+    const data = JSON.parse(await file.text());
+    if (current === request) openReport(data, 'Viewing ' + file.name);
+  } catch (error) {
+    if (current === request) byId('error').textContent = 'Could not open report. ' + error.message;
+  }
+});
+byId('demo').addEventListener('click', () => { request++; openReport(sample, 'Viewing sample report'); });
+byId('search').addEventListener('input', render);
+byId('view').addEventListener('change', render);
+openReport(sample, 'Viewing sample report');
+</script></html>

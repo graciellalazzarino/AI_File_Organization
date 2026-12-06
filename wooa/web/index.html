@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WOOA File Assistant</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<style>
+:root{--bg:#eef3f4;--card:#fff;--ink:#132a2f;--muted:#4b666c;--line:#d3dee1;--brand:#143c42;--accent:#b7f1de;--warn:#9a2720;--flag:#b45309;--flagbg:#fff4e0;--ai:#6b3a00;--aibg:#ffe7c7;--fact:#0d3b66;--factbg:#d6ecff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{background:#fff;color:var(--ink);padding:14px max(4vw,16px);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:5px solid #a5eedb}
+.brand{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand img{height:52px;width:auto;display:block}
+header h1{margin:0;font-size:1.15rem;letter-spacing:-.01em;color:var(--brand)}header .sub{color:var(--muted);font-size:.85rem}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 12px;font-size:.85rem;font-weight:600;background:#e3ecee;color:var(--ink);border:0;cursor:default}
+.pill.on{background:#b7f1de;color:#0b3b31}.pill.off{background:#ffd9d4;color:#7f1d1d}.pill.flags{background:#ffe0a8;color:#5b3200;cursor:pointer}
+main{max-width:1180px;margin:auto;padding:20px 16px 80px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+h2{margin:0 0 4px;font-size:1.2rem}h3{margin:0;font-size:1.05rem}.muted{color:var(--muted)}.small{font-size:.85rem}
+button,input,select,textarea{font:inherit;color:var(--ink)}
+button{border:1px solid #91a9ab;background:#fff;border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:600}
+button:hover{background:#f2f7f8}button.primary{background:var(--brand);color:#fff;border-color:var(--brand)}button.primary:hover{background:#1d525a}
+button.danger{border-color:#d9a19b;color:var(--warn)}button.big{font-size:1.05rem;padding:10px 22px}
+button:disabled{opacity:.5;cursor:not-allowed}
+input[type=text],select,textarea{border:1px solid #91a9ab;border-radius:8px;padding:7px 10px;background:#fff;width:100%}
+:focus-visible{outline:3px solid #b96e27;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.quick{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.quick button{display:flex;flex-direction:column;align-items:flex-start;min-width:130px}
+.quick button small{font-weight:400;color:var(--muted)}
+.quick button.selected,.dirs button.selected{border-color:var(--brand);background:#e3f4ef}
+.selected-box{border:2px dashed #91a9ab;border-radius:10px;padding:12px;margin:12px 0;background:#f7fbfb}
+.selected-box strong{overflow-wrap:anywhere}
+.browser{border:1px solid var(--line);border-radius:10px;margin-top:10px;display:none}
+.browser.open{display:block}.crumb{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.crumb code{overflow-wrap:anywhere;flex:1}
+.dirs{max-height:260px;overflow:auto;padding:6px}.dirs button{display:block;width:100%;text-align:left;border:0;border-radius:6px;font-weight:400;padding:6px 10px}
+.dirs button::before{content:"📁 "}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:12px}
+.opts label{display:flex;gap:8px;align-items:flex-start}.opts label.stack{flex-direction:column;gap:4px}
+.log{font:13px/1.45 ui-monospace,Consolas,monospace;background:#0f2226;color:#d7f5ee;border-radius:10px;padding:12px;max-height:220px;overflow:auto;white-space:pre-wrap}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:10px 12px}.stat b{display:block;font-size:1.5rem}
+details.section{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:14px}
+details.section>summary{padding:14px 18px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+details.section>summary h3{display:inline}.count{background:#e3ecee;border-radius:999px;padding:2px 10px;font-size:.85rem;font-weight:600}
+.files{padding:0 18px 12px}
+.file{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:6px}
+.file.flagged{background:var(--flagbg);margin:0 -18px;padding:12px 18px;border-left:4px solid var(--flag)}
+.file.gone{opacity:.65}
+.fname{font-weight:650;overflow-wrap:anywhere}.fmeta{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+.badges{display:flex;flex-wrap:wrap;gap:6px}.badge{font-size:.78rem;font-weight:650;border-radius:999px;padding:2px 9px;background:#e3ecee}
+.badge.dup{background:#e0e7ff;color:#312e81}.badge.ai{background:var(--aibg);color:var(--ai)}.badge.fact{background:var(--factbg);color:var(--fact)}
+.badge.prob{background:#fde2df;color:var(--warn)}.badge.flag{background:#ffe0a8;color:#5b3200}.badge.done{background:#cdeedd;color:#14532d}
+.badge.status{background:#ece4f7;color:#4c1d95}
+.why{font-size:.9rem;margin:0}.actions{display:flex;flex-wrap:wrap;gap:6px}.actions button{padding:5px 10px;font-size:.88rem}
+.attention{border:2px solid var(--flag);background:var(--flagbg)}
+.attention ul{margin:8px 0 0;padding-left:20px}
+dialog{border:0;border-radius:14px;padding:0;max-width:min(560px,94vw);width:100%;box-shadow:0 20px 60px #0005}
+dialog::backdrop{background:#0b1f2399}
+dialog .dhead{background:var(--brand);color:#fff;padding:14px 18px}dialog .dhead h3{color:#fff}
+dialog .dbody{padding:18px;display:grid;gap:12px}dialog .dfoot{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.pathline{font:13px ui-monospace,Consolas,monospace;background:#f2f6f7;border-radius:8px;padding:8px;overflow-wrap:anywhere}
+.warnbox{background:#fff4e0;border:1px solid #f0c27b;border-radius:8px;padding:10px}
+.error{color:var(--warn);font-weight:600}.hidden{display:none!important}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#132a2f;color:#fff;padding:10px 16px;border-radius:10px;max-width:90vw;z-index:10}
+@media (max-width:560px){.brand img{height:40px}header h1{font-size:1rem}.quick button{min-width:calc(50% - 4px)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/logo.png" alt="WOOA" width="222" height="52"><div><h1>File Assistant</h1><div class="sub">Runs on this computer only · nothing changes without your confirmation</div></div></div>
+  <div class="row"><button id="flagPill" class="pill flags hidden" title="Files that need your attention"></button><span id="aiPill" class="pill">Checking AI…</span></div>
+</header>
+<main>
+  <!-- STEP 1: choose folder -->
+  <section class="card" id="chooseCard">
+    <h2>1. Choose where to scan</h2>
+    <p class="muted small">Pick one folder. Only files inside it are read. Windows system and app folders can't be scanned.</p>
+    <div class="quick" id="quick"></div>
+    <div class="row">
+      <button id="browseBtn">📂 Browse for another folder…</button>
+      <span class="muted small">or type a path:</span>
+      <input id="pathInput" type="text" placeholder="C:\Users\you\Downloads" style="max-width:420px">
+      <button id="usePath">Use this path</button>
+    </div>
+    <div class="browser" id="browser">
+      <div class="crumb"><button id="upBtn">⬆ Up</button><code id="browsePath"></code><button class="primary" id="pickHere">Select this folder</button></div>
+      <p id="browseNote" class="small muted" style="margin:6px 12px"></p>
+      <div class="dirs" id="dirs"></div>
+    </div>
+    <div class="selected-box"><span class="muted small">Selected folder</span><br><strong id="selectedPath">None yet - choose one above</strong></div>
+    <div class="opts">
+      <label><input type="checkbox" id="optProc" checked> Include a memory snapshot of running programs (read-only)</label>
+      <label><input type="checkbox" id="optAi" checked> Use the local AI to suggest categories</label>
+      <label><input type="checkbox" id="optCloud"> Allow a cloud-synced folder (e.g. OneDrive)</label>
+      <label class="stack">Categories the AI may suggest (comma-separated)<input type="text" id="optCats"></label>
+    </div>
+    <p id="chooseError" class="error"></p>
+    <button class="primary big" id="scanBtn" disabled>🔍 Scan</button>
+    <span class="muted small" style="margin-left:8px">You'll see exactly what will be read before anything starts.</span>
+  </section>
+
+  <!-- progress -->
+  <section class="card hidden" id="progressCard"><h2>Scanning…</h2><div class="log" id="log"></div></section>
+
+  <!-- results -->
+  <section class="card hidden" id="summaryCard">
+    <div class="row" style="justify-content:space-between">
+      <div><h2>Results</h2><div class="muted small" id="summaryLine"></div></div>
+      <div class="row"><label class="small muted">Previous scans <select id="history" style="width:auto"></select></label></div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="row" style="margin-top:12px">
+      <input type="text" id="search" placeholder="Search files by name, folder or category" style="max-width:420px">
+      <label class="small"><input type="checkbox" id="onlyAttention"> Only files needing attention</label>
+    </div>
+  </section>
+  <section class="card attention hidden" id="attention"><h2>⚑ Needs your attention</h2><p class="small muted">Flagged files: make a change or take an action, then clear the flag.</p><ul id="attentionList"></ul></section>
+  <div id="sections"></div>
+  <details class="section hidden" id="memorySection"><summary><h3>💻 Memory use (running programs)</h3><span class="count" id="memCount"></span></summary><div class="files" id="memory"></div></details>
+  <details class="section hidden" id="issuesSection"><summary><h3>⚠ Limitations and rejected AI suggestions</h3><span class="count" id="issueCount"></span></summary><div class="files" id="issues"></div></details>
+</main>
+
+<!-- dialogs -->
+<dialog id="previewDlg"><div class="dhead"><h3>Confirm what will be read</h3></div>
+  <div class="dbody" id="previewBody"></div>
+  <div class="dfoot"><button id="previewCancel">Cancel</button><button class="primary" id="previewGo">Start scan</button></div></dialog>
+
+<dialog id="actionDlg"><div class="dhead"><h3 id="actionTitle"></h3></div>
+  <div class="dbody" id="actionBody"></div>
+  <div class="dfoot"><button id="actionCancel">Cancel</button><button class="primary" id="actionNext"></button></div></dialog>
+
+<dialog id="flagDlg"><div class="dhead"><h3>Flag this file</h3></div>
+  <div class="dbody"><p id="flagFile" class="fname"></p><label>What needs to happen? (optional note)<textarea id="flagNote" rows="3" maxlength="500" placeholder="e.g. rename with the course number, move to the class folder, check if still needed"></textarea></label></div>
+  <div class="dfoot"><button id="flagCancel">Cancel</button><button class="primary" id="flagSave">⚑ Flag file</button></div></dialog>
+
+<div id="toast" class="toast hidden" role="status"></div>
+
+<script>
+const TOKEN = "__WOOA_TOKEN__";
+const $ = id => document.getElementById(id);
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids) if (kid != null) e.append(kid);
+  return e;
+}
+async function api(path, body) {
+  const opts = {headers: {'X-WOOA-Token': TOKEN}};
+  if (body !== undefined) { opts.method = 'POST'; opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({error: 'Bad response from server'}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 4000); }
+const fmtSize = n => n == null ? 'unknown size' : n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(1) + ' KB' : n < 1073741824 ? (n/1048576).toFixed(1) + ' MB' : (n/1073741824).toFixed(2) + ' GB';
+const fmtDate = ns => ns ? new Date(Number(BigInt(ns) / 1000000n)).toLocaleString() : '';
+
+// ---------------------------------------------------------------- state
+let selected = null, view = null, cats = [];
+
+// ---------------------------------------------------------------- step 1: folder choice
+function selectFolder(path) {
+  selected = path;
+  $('selectedPath').textContent = path;
+  $('scanBtn').disabled = false;
+  $('chooseError').textContent = '';
+  document.querySelectorAll('.quick button').forEach(b => b.classList.toggle('selected', b.dataset.path === path));
+}
+async function loadQuick() {
+  const {folders} = await api('/api/quick-folders');
+  const icons = {Downloads:'⬇', Documents:'📄', Desktop:'🖥', Pictures:'🖼', Videos:'🎬', Music:'🎵'};
+  $('quick').replaceChildren(...folders.map(f => {
+    const b = el('button', {'data-path': f.path, onclick: () => { if (f.cloud) $('optCloud').checked = true; selectFolder(f.path); }},
+      el('span', {text: (icons[f.name] || '📁') + ' ' + f.name + (f.cloud ? ' (OneDrive)' : '')}), el('small', {text: f.path}));
+    return b;
+  }));
+}
+async function browseTo(path) {
+  try {
+    const d = await api('/api/browse' + (path ? '?path=' + encodeURIComponent(path) : ''));
+    $('browsePath').textContent = d.path || 'Starting places';
+    $('upBtn').disabled = !d.path;
+    $('upBtn').onclick = () => browseTo(d.parent || '');
+    $('pickHere').disabled = !d.scannable;
+    $('pickHere').onclick = () => { selectFolder(d.path); $('browser').classList.remove('open'); };
+    $('browseNote').textContent = d.path ? (d.scannable ? 'This folder can be scanned.' : 'Can\'t scan this folder: ' + d.reason) : '';
+    const dirs = d.dirs.map(name => {
+      const full = d.absolute ? name : (d.path.replace(/\\$/, '') + '\\' + name);
+      return el('button', {text: d.absolute ? name : name, onclick: () => browseTo(full)});
+    });
+    $('dirs').replaceChildren(...(dirs.length ? dirs : [el('p', {class: 'muted small', text: 'No subfolders.'})]));
+  } catch (e) { $('browseNote').textContent = e.message; }
+}
+$('browseBtn').onclick = () => { $('browser').classList.toggle('open'); if ($('browser').classList.contains('open')) browseTo(selected || ''); };
+$('usePath').onclick = () => { const p = $('pathInput').value.trim(); if (p) selectFolder(p); };
+$('pathInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('usePath').click(); });
+
+// ---------------------------------------------------------------- preview + scan
+let previewId = null;
+$('scanBtn').onclick = async () => {
+  $('chooseError').textContent = '';
+  $('scanBtn').disabled = true;
+  try {
+    const p = await api('/api/preview', {folder: selected, allow_cloud: $('optCloud').checked, include_processes: $('optProc').checked});
+    previewId = p.preview_id;
+    const body = $('previewBody');
+    body.replaceChildren(
+      el('div', {}, el('div', {class: 'muted small', text: 'Folder'}), el('div', {class: 'pathline', text: p.root})),
+      el('p', {text: `${p.file_count} files (${fmtSize(p.total_bytes)}) will be read. Contents are only read for PDF, DOCX and TXT files.`}),
+      $('optProc').checked ? el('p', {class: 'small', text: '✔ A read-only snapshot of running programs will be taken.'}) : null,
+      $('optAi').checked ? el('p', {class: 'small', text: '✔ Text excerpts go to the local AI on this computer only.'}) : null,
+      p.limit_notice ? el('p', {class: 'warnbox small', text: p.limit_notice}) : null,
+      p.exclusion_count ? el('details', {}, el('summary', {text: `${p.exclusion_count} item(s) skipped`}),
+        el('ul', {class: 'small'}, ...p.exclusions.map(x => el('li', {text: `${x.rel_path} - ${x.reason}`})))) : null,
+      p.sample.length ? el('details', {}, el('summary', {text: 'Show files'}),
+        el('ul', {class: 'small'}, ...p.sample.map(f => el('li', {text: f})), p.file_count > p.sample.length ? el('li', {text: `…and ${p.file_count - p.sample.length} more`}) : null)) : null,
+      el('p', {class: 'small muted', text: 'Scanning only reads. Nothing is moved or deleted.'})
+    );
+    $('previewDlg').showModal();
+  } catch (e) { $('chooseError').textContent = e.message; }
+  finally { $('scanBtn').disabled = !selected; }
+};
+$('previewCancel').onclick = () => $('previewDlg').close();
+$('previewGo').onclick = async () => {
+  $('previewDlg').close();
+  try {
+    const {job_id} = await api('/api/scan', {preview_id: previewId, include_processes: $('optProc').checked, use_ai: $('optAi').checked, categories: $('optCats').value});
+    $('progressCard').classList.remove('hidden');
+    $('progressCard').scrollIntoView({behavior: 'smooth'});
+    pollJob(job_id);
+  } catch (e) { $('chooseError').textContent = e.message; }
+};
+async function pollJob(id) {
+  const job = await api('/api/job?id=' + id);
+  $('log').textContent = job.log.join('\n');
+  $('log').scrollTop = 1e9;
+  if (job.status === 'running') return setTimeout(() => pollJob(id), 700);
+  if (job.status === 'error') { $('log').textContent += '\nERROR: ' + job.error; return; }
+  setTimeout(() => $('progressCard').classList.add('hidden'), 1500);
+  await loadReport(job.report_id);
+  await loadHistory(job.report_id);
+  $('summaryCard').scrollIntoView({behavior: 'smooth'});
+}
+
+// ---------------------------------------------------------------- results
+async function loadHistory(current) {
+  const {reports} = await api('/api/reports');
+  $('history').replaceChildren(...reports.map(r => el('option', {value: r.report_id, selected: r.report_id === current,
+    text: `${new Date(r.created_at).toLocaleString()} - ${r.root} (${r.files} files)`})));
+}
+$('history').onchange = () => loadReport($('history').value);
+async function loadReport(id) {
+  view = await api('/api/report?id=' + encodeURIComponent(id || 'latest'));
+  cats = view.categories;
+  render();
+  refreshFlags();
+}
+function render() {
+  const r = view.report;
+  $('summaryCard').classList.remove('hidden');
+  $('summaryLine').textContent = `${r.root} · scanned ${new Date(r.created_at).toLocaleString()} · status ${r.job_status} · AI: ${r.ai_status}`;
+  const all = view.sections.flatMap(s => s.files);
+  const flagged = all.filter(f => f.flag);
+  const stats = [['Files', all.length], ['Duplicate groups', r.duplicate_groups], ['AI suggestions', all.filter(f => f.category && f.category.from_model && f.category.kind === 'category_placement').length],
+                 ['Flagged', flagged.length], ['Moved / recycled', all.filter(f => f.status !== 'present').length]];
+  $('stats').replaceChildren(...stats.map(([k, v]) => el('div', {class: 'stat'}, el('span', {class: 'muted small', text: k}), el('b', {text: String(v)}))));
+
+  $('attention').classList.toggle('hidden', !flagged.length);
+  $('attentionList').replaceChildren(...flagged.map(f => el('li', {}, el('a', {href: '#file-' + f.file_id, text: f.rel_path}), document.createTextNode(f.flag.note ? ' - ' + f.flag.note : ''))));
+
+  const q = $('search').value.trim().toLowerCase();
+  const only = $('onlyAttention').checked;
+  const match = f => (!q || [f.rel_path, f.category?.proposed_category].some(v => (v || '').toLowerCase().includes(q)))
+    && (!only || f.flag || f.duplicate || f.problems.length);
+  $('sections').replaceChildren(...view.sections.map(s => {
+    const files = s.files.filter(match);
+    if (!files.length) return null;
+    return el('details', {class: 'section', open: true},
+      el('summary', {}, el('h3', {text: sectionIcon(s.name) + ' ' + s.name}), el('span', {class: 'count', text: files.length + (files.length === 1 ? ' file' : ' files')})),
+      el('div', {class: 'files'}, ...files.map(fileCard)));
+  }));
+
+  const m = view.memory;
+  $('memorySection').classList.toggle('hidden', !m);
+  if (m) {
+    $('memCount').textContent = `${fmtSize(m.used)} of ${fmtSize(m.total_ram)} in use`;
+    $('memory').replaceChildren(el('p', {class: 'small muted', text: `Measured ${new Date(m.sample_time).toLocaleString()} · ${m.count} programs running · ${m.metric}. This list is information only; WOOA never closes programs.`}),
+      ...m.processes.map(p => el('div', {class: 'file'}, el('div', {class: 'fname', text: p.title}),
+        el('div', {class: 'badges'}, el('span', {class: 'badge fact', text: 'MEASURED'}), el('span', {class: 'badge', text: 'uncertainty ' + p.uncertainty})),
+        el('p', {class: 'why', text: p.rationale}), el('p', {class: 'why muted', text: p.likely_consequence}))));
+  }
+  const issues = [...view.limitations.map(l => ({t: l.code, d: l.message + (l.source_ref ? ` [${l.source_ref}]` : '')})),
+                  ...view.rejections.map(j => ({t: 'Rejected AI suggestion', d: `${(j.candidate || {}).file_id || ''}: ${j.reason}`}))];
+  $('issuesSection').classList.toggle('hidden', !issues.length);
+  $('issueCount').textContent = String(issues.length);
+  $('issues').replaceChildren(...issues.map(i => el('div', {class: 'file'}, el('div', {class: 'fname', text: i.t}), el('div', {class: 'fmeta', text: i.d}))));
+}
+const sectionIcon = n => ({Documents:'📄', Images:'🖼', Video:'🎬', Audio:'🎵', Archives:'🗜', 'Installers & programs':'⚙', 'Code & data':'💻'}[n] || '📦');
+$('search').addEventListener('input', () => view && render());
+$('onlyAttention').addEventListener('change', () => view && render());
+
+function fileCard(f) {
+  const gone = f.status !== 'present';
+  const badges = [];
+  if (f.flag) badges.push(el('span', {class: 'badge flag', text: '⚑ Flagged' + (f.flag.note ? ': ' + f.flag.note : '')}));
+  if (f.status === 'moved') badges.push(el('span', {class: 'badge done', text: 'Moved to ' + f.current}));
+  if (f.status === 'recycled') badges.push(el('span', {class: 'badge done', text: 'In Recycle Bin'}));
+  if (f.duplicate) badges.push(el('span', {class: 'badge dup', text: 'Exact duplicate of ' + f.duplicate.others.join(', ')}));
+  const c = f.category;
+  if (c && c.kind === 'category_placement') badges.push(el('span', {class: 'badge ' + (c.from_model ? 'ai' : 'fact'), text: (c.from_model ? 'AI suggests: ' : 'Category: ') + c.proposed_category + ` (${c.review_status.replace('_', ' ')})`}));
+  if (c && c.kind === 'manual_review') badges.push(el('span', {class: 'badge', text: 'No category yet'}));
+  f.problems.forEach(p => badges.push(el('span', {class: 'badge prob', text: p})));
+
+  const acts = [];
+  if (!gone) {
+    acts.push(el('button', {text: f.flag ? 'Clear flag' : '⚑ Flag', onclick: () => f.flag ? setFlag(f, false) : openFlag(f)}));
+    if (c && c.kind === 'category_placement' && c.review_status === 'pending_review') {
+      acts.push(el('button', {text: '✔ Accept suggestion', onclick: () => review(c, 'accept')}));
+      acts.push(el('button', {text: '✖ Reject', onclick: () => review(c, 'reject')}));
+      acts.push(el('button', {text: 'Later', onclick: () => review(c, 'defer')}));
+    }
+    if (c) {
+      const sel = el('select', {'aria-label': 'Set category', style: 'width:auto', onchange: e => { if (e.target.value) review(c, 'correct', e.target.value); }},
+        el('option', {value: '', text: 'Set category…'}), ...cats.map(k => el('option', {value: k, text: k})));
+      acts.push(sel);
+    }
+    acts.push(el('button', {text: '📁 Move…', onclick: () => startAction(f, 'move')}));
+    acts.push(el('button', {class: 'danger', text: '🗑 Recycle…', onclick: () => startAction(f, 'recycle')}));
+  }
+  if (f.status === 'moved') acts.push(el('button', {text: '↶ Undo move', onclick: () => undo(f)}));
+  if (f.status !== 'recycled') acts.push(el('button', {text: 'Show in Explorer', onclick: () => api('/api/open-location', {report_id: view.report.report_id, file_id: f.file_id, current: f.current}).catch(e => toast(e.message))}));
+
+  return el('div', {class: 'file' + (f.flag ? ' flagged' : '') + (gone ? ' gone' : ''), id: 'file-' + f.file_id},
+    el('div', {class: 'fname', text: f.name}),
+    el('div', {class: 'fmeta', text: `${f.folder === '.' ? '(top folder)' : f.folder} · ${fmtSize(f.size)} · modified ${fmtDate(f.mtime_ns)}`}),
+    badges.length ? el('div', {class: 'badges'}, ...badges) : null,
+    c && c.rationale && c.kind === 'category_placement' ? el('p', {class: 'why muted', text: 'Why: ' + c.rationale}) : null,
+    el('div', {class: 'actions'}, ...acts));
+}
+
+// ---------------------------------------------------------------- review + flags
+async function review(c, decision, category) {
+  try {
+    await api('/api/review', {report_id: view.report.report_id, rec_id: c.id, decision, revision: c.revision, category});
+    toast(decision === 'correct' ? `Category set to ${category} (recorded only; file not moved)` : `Recorded: ${decision}. Nothing was changed on disk.`);
+    await loadReport(view.report.report_id);
+  } catch (e) { toast(e.message); }
+}
+let flagTarget = null;
+function openFlag(f) { flagTarget = f; $('flagFile').textContent = f.rel_path; $('flagNote').value = ''; $('flagDlg').showModal(); }
+$('flagCancel').onclick = () => $('flagDlg').close();
+$('flagSave').onclick = async () => { $('flagDlg').close(); await setFlag(flagTarget, true, $('flagNote').value); };
+async function setFlag(f, flagged, note) {
+  try {
+    await api('/api/flag', {report_id: view.report.report_id, file_id: f.file_id, flagged, note});
+    toast(flagged ? 'Flagged - it will show under "Needs your attention".' : 'Flag cleared.');
+    await loadReport(view.report.report_id);
+  } catch (e) { toast(e.message); }
+}
+async function refreshFlags() {
+  try {
+    const {flags} = await api('/api/flags');
+    const pill = $('flagPill');
+    pill.classList.toggle('hidden', !flags.length);
+    pill.textContent = `⚑ ${flags.length} file${flags.length === 1 ? '' : 's'} need attention`;
+    pill.onclick = () => $('attention').scrollIntoView({behavior: 'smooth'});
+  } catch (e) {}
+}
+
+// ---------------------------------------------------------------- file actions (explicit confirmation)
+async function startAction(f, action) {
+  const body = $('actionBody'), next = $('actionNext');
+  $('actionTitle').textContent = action === 'move' ? 'Move a file' : 'Send a file to the Recycle Bin';
+  if (action === 'move') {
+    const suggested = f.category && f.category.proposed_category ? f.category.proposed_category : '';
+    const input = el('input', {type: 'text', value: suggested, placeholder: 'e.g. coursework or school/CEN4010'});
+    body.replaceChildren(el('p', {class: 'fname', text: f.rel_path}),
+      el('label', {}, document.createTextNode('Move into this folder (inside ' + view.report.root + '):'), input),
+      el('p', {class: 'small muted', text: 'The folder is created if needed. Existing files are never overwritten.'}));
+    next.textContent = 'Review move';
+    next.disabled = false;
+    next.onclick = () => planAction(f, 'move', input.value);
+  } else {
+    body.replaceChildren(el('p', {class: 'fname', text: f.rel_path}),
+      f.duplicate ? el('p', {class: 'small', text: 'An identical copy exists at: ' + f.duplicate.others.join(', ')}) : el('p', {class: 'warnbox small', text: 'No identical copy of this file was found in the scan.'}),
+      el('p', {class: 'small muted', text: 'You can restore it later from the Windows Recycle Bin.'}));
+    next.textContent = 'Review';
+    next.disabled = false;
+    next.onclick = () => planAction(f, 'recycle');
+  }
+  $('actionDlg').showModal();
+}
+async function planAction(f, action, subfolder) {
+  const body = $('actionBody'), next = $('actionNext');
+  try {
+    const p = await api('/api/actions/plan', {report_id: view.report.report_id, file_id: f.file_id, action, subfolder});
+    const check = el('input', {type: 'checkbox', id: 'ackBox'});
+    body.replaceChildren(
+      el('p', {class: 'warnbox', text: action === 'move' ? 'This will MOVE the file on your disk.' : 'This will send the file to the Recycle Bin.'}),
+      el('div', {}, el('div', {class: 'muted small', text: 'From'}), el('div', {class: 'pathline', text: p.from})),
+      el('div', {}, el('div', {class: 'muted small', text: 'To'}), el('div', {class: 'pathline', text: p.to})),
+      el('label', {class: 'row'}, check, document.createTextNode(' I give permission to make this change to this file.')),
+      el('p', {class: 'small muted', text: 'The file is checked again (size, date and contents) right before the change. This confirmation expires in 5 minutes.'}));
+    next.textContent = action === 'move' ? 'Confirm move' : 'Confirm: send to Recycle Bin';
+    next.disabled = true;
+    check.onchange = () => { next.disabled = !check.checked; };
+    next.onclick = async () => {
+      next.disabled = true;
+      try {
+        await api('/api/actions/execute', {token: p.token});
+        $('actionDlg').close();
+        toast(action === 'move' ? 'Moved. You can undo this from the file card.' : 'Sent to the Recycle Bin.');
+        await loadReport(view.report.report_id);
+      } catch (e) { body.append(el('p', {class: 'error', text: 'Not done: ' + e.message})); }
+    };
+  } catch (e) { body.append(el('p', {class: 'error', text: e.message})); }
+}
+$('actionCancel').onclick = () => $('actionDlg').close();
+async function undo(f) {
+  if (!confirm(`Move "${f.name}" back to its original location?`)) return;
+  try { await api('/api/actions/undo', {action_id: f.action_id}); toast('Moved back.'); await loadReport(view.report.report_id); }
+  catch (e) { toast(e.message); }
+}
+
+// ---------------------------------------------------------------- start
+(async () => {
+  try {
+    const s = await api('/api/status');
+    $('aiPill').textContent = s.ai_ok ? `AI ready (${s.model})` : 'AI unavailable';
+    $('aiPill').className = 'pill ' + (s.ai_ok ? 'on' : 'off');
+    $('aiPill').title = s.ai_reason;
+    if (!s.ai_ok) $('optAi').checked = false;
+    $('optCats').value = s.default_categories.join(', ');
+  } catch (e) { $('aiPill').textContent = 'Server error'; }
+  await loadQuick();
+  try { const {reports} = await api('/api/reports'); if (reports.length) { await loadReport(reports[0].report_id); await loadHistory(reports[0].report_id); } } catch (e) {}
+  refreshFlags();
+})();
+</script>
+</body>
+</html>

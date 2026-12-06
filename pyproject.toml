@@ -1,0 +1,32 @@
+[project]
+name = "wooa"
+version = "0.1.0"
+description = "Windows Optimization and Organization Assistant - read-only, local-only analysis pipeline"
+requires-python = ">=3.12"
+dependencies = [
+    "psutil>=7.0",
+    "pypdf>=6.0",
+    "python-docx>=1.1",
+    "charset-normalizer>=3.3",
+    "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+wooa = "wooa.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["wooa"]
+
+[tool.setuptools.package-data]
+wooa = ["web/*.html", "web/*.png"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
