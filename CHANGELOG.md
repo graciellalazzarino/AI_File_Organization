@@ -6,6 +6,8 @@ Each release is listed here, newest first. Version numbers follow `MAJOR.MINOR.P
 
 ## [0.2.0] - 2026-12-06
 
+The 48 passing fixtures cover six areas: scan scope, duplicate verification, extraction, local AI endpoint policy, candidate validation, and history/export. The process snapshot, browser server and confirmed file actions do not have dedicated automated fixtures.
+
 ### Changed
 - **Design change (§7.4 rule 3):** empty (0-byte) files are no longer reported as duplicates of each other. They're shown with an "Empty file" label instead, because they're often deliberate placeholders and removing "copies" frees no space. Rules version is now `rules-0.2`.
 - **Design change (NFR-05):** a file edited after the scan preview is no longer dropped. WOOA re-checks its current contents, can still show it as a duplicate, and shows the warning "Edited during the scan". A file that changes *while* WOOA is reading it is still excluded, and Move/Recycle still re-check the file before acting.

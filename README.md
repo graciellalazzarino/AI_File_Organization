@@ -1,6 +1,6 @@
 # Windows Optimization and Organization Assistant (WOOA)
 
-CEN 4010 Final Project prototype. WOOA scans a folder you choose on your Windows PC, finds exact duplicate files, groups files by type, suggests categories with an optional local AI, and lets you flag, move or recycle files. Each move or recycle needs your own confirmation. Everything runs **on your own computer**: no files, names or paths are sent anywhere.
+CEN 4010 Final Project prototype. WOOA scans a folder you choose on your Windows PC, finds exact duplicate files, groups files by type, suggests categories with an optional local AI, and lets you flag, move or recycle files. Each move or recycle needs your own confirmation. The app and optional inference run on your own computer. Version 0.2.0 keeps extracted text in the local report database and includes it in JSON exports.
 
 ## Install on a Windows PC (for example, your laptop)
 
@@ -13,7 +13,7 @@ Right-click the ZIP → **Extract All…**, and put the folder somewhere you'll 
 
 **3. Run setup once**
 Open the extracted folder and double-click **`Setup-WOOA.bat`**. It installs the Python packages WOOA needs (about a minute) and doesn't touch your files.
-If Windows shows "Windows protected your PC", click **More info → Run anyway**. The file is a plain text script; you can open it in Notepad to read it first.
+You can read the setup script in Notepad before running it.
 
 **4. Start WOOA**
 Double-click **`Start-WOOA.bat`**. Your browser opens WOOA at `http://127.0.0.1:8765/`. Keep the black window open while you use WOOA, and close it when you're done.
@@ -38,7 +38,7 @@ Install [Ollama](https://ollama.com/download), then open PowerShell and run `oll
 | C1 | `wooa/cli.py` | Scope preview, report display, review, export |
 | C2 | `wooa/scope.py`, `wooa/pipeline.py` | Scope gate (one root; rejects system/app/network/cloud folders and links), orchestration, job status |
 | C3 | `wooa/process_observer.py` | psutil snapshot without elevation; unknown fields kept as `None` + reason; protected processes flagged |
-| C4 | `wooa/file_analyzer.py` | Inventory; duplicates by size → BLAKE2b → **full byte comparison**; changed files excluded |
+| C4 | `wooa/file_analyzer.py` | Inventory; duplicates by size → BLAKE2b → **full byte comparison**; files edited after preview are rechecked and flagged, and files changing during verification are excluded |
 | C5 | `wooa/extractor.py`, `wooa/extract_worker.py` | PDF/DOCX/TXT text in a separate, timed-out worker process |
 | C6 | `wooa/ai.py` | Bounded context, Ollama on loopback only (no proxy, no redirects), resource gate, one doc at a time |
 | C7 | `wooa/validator.py`, `wooa/findings.py` | Schema / evidence-reference / category / prohibited-advice checks; deterministic findings; ranking |
@@ -102,6 +102,34 @@ Open `dashboard/dashboard.html` in a browser, then choose an exported report JSO
 
 The store defaults to `%LOCALAPPDATA%\WOOA\wooa.db`. Override it with `--store PATH`.
 
+## Test and demonstrate
+
+The [v0.2.0 release](https://github.com/graciellalazzarino/AI_File_Organization/releases/tag/v0.2.0) is a fixed version for evaluation. To run the fixture suite from the project folder:
+
+~~~powershell
+python -m pip install -e ".[dev]"
+python -m pytest -q
+~~~
+
+The 48 fixtures cover scope, duplicate verification, extraction, the loopback endpoint policy, AI candidate validation, and review and export. See [the fixture inventory](tests/README.md) for the individual checks.
+
+To try the normal and exception paths with synthetic data:
+
+~~~powershell
+$demo = Join-Path $env:USERPROFILE ("wooa-demo-" + (Get-Date -Format yyyyMMdd-HHmmss))
+python scripts/make_demo_folder.py $demo
+python -m wooa --store (Join-Path $env:TEMP "wooa-demo.db") serve
+~~~
+
+1. Pick the demo folder, inspect the preview and confirm the scan with AI disabled. For a Word-focused demo, add one synthetic DOCX, an exact copy under a different name, and an edited revision.
+2. Compare the renamed homework copy, the two different files called notes.txt, and the two empty files. Open the PDF limitation. In the Word example, check the displayed locations and compare the exact copies with the revision. A PDF export and its source DOCX generally have different bytes.
+3. With Ollama ready, run another scan and inspect any proposals and their evidence. A proposal can be valid under the rules while still choosing the wrong category.
+4. On a disposable demo file, review the source and destination before confirming a move. Use Undo to restore it.
+
+### Export privacy
+
+JSON exports include extracted document text. The path redaction flag masks selected paths and leaves the extracted text in the JSON. Use the synthetic demo for exports or screenshots you plan to submit or share.
+
 ## Known gaps (not yet meeting design gates)
 
 - **Parser isolation (7.4):** C5 runs in a subprocess with a timeout, but CPU, memory and network limits are not OS-enforced yet. Use synthetic or trusted fixtures only.
@@ -110,3 +138,7 @@ The store defaults to `%LOCALAPPDATA%\WOOA\wooa.db`. Override it with `--store P
 - **Process explanations by the model** are not implemented. Process explanations come from a fixed table in C3.
 - Network-capture privacy check, NFR timings on the minimum configuration, the category-accuracy evaluation and the usability pilot are not done.
 - The fixture suite (48 tests, all passing; see [tests/README.md](tests/README.md)) covers each stage's rules. It doesn't yet cover the web server, the Move/Recycle actions, or the measured performance targets.
+
+## License
+
+Copyright © 2026 Graciella Lazzarino. All rights reserved. See [LICENSE](LICENSE).
