@@ -21,6 +21,8 @@ Choose folder → See which files will be read → Confirm scan
                                                       → File re-checked → Action logged
 ~~~
 
+![WOOA after scanning my demo folder of made-up files. The top shows where to scan; the results show 10 files, the AI's 2 suggestions, and 1 file I recycled (its twin was a duplicate, so the duplicate count dropped to 0). The empty file gets its own label instead of being called a duplicate.](docs/screenshot-demo.png)
+
 ## 1. Problem scenario
 
 This project started with two problems on my Windows laptop. When it slowed down, Task Manager showed memory numbers but didn't tell me which programs I could ignore. And as coursework piled up across folders, repeated downloads and similar file names made it hard to tell copies from different versions. Assignment 1 documents that experience.
