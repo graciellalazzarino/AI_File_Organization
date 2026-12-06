@@ -15,8 +15,10 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import socket
 import stat
 import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -115,6 +117,120 @@ def browse(path: str | None) -> dict:
             "scannable": scannable, "reason": reason}
 
 
+# Opens the normal Windows "Select Folder" window on THIS computer. Runs in a
+# child process so the Tk window can't interfere with the server. It only
+# returns a path; choosing a folder never changes anything.
+#
+# Windows won't let a background program (this server) put a window in front
+# of the browser you're using, so a plain dialog opens hidden behind it. A
+# helper thread therefore pins the dialog "always on top" (allowed for any
+# program) and asks for focus.
+_PICKER_SCRIPT = r'''
+import ctypes, os, sys, threading, time, tkinter as tk
+from ctypes import wintypes
+from tkinter import filedialog
+TITLE = sys.argv[2]
+u = ctypes.windll.user32
+u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+u.GetForegroundWindow.restype = wintypes.HWND
+u.FindWindowW.restype = wintypes.HWND
+HWND_TOPMOST = wintypes.HWND(-1)
+
+def find_dialog():
+    found = []
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(h, _):
+        pid = wintypes.DWORD(); u.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value == os.getpid() and u.IsWindowVisible(h):
+            n = u.GetWindowTextLengthW(h); b = ctypes.create_unicode_buffer(n + 1); u.GetWindowTextW(h, b, n + 1)
+            if b.value == TITLE:
+                found.append(h)
+        return True
+    u.EnumWindows(cb, 0)
+    return found[0] if found else None
+
+def bring_to_front():
+    for _ in range(100):  # up to ~10 s for the dialog to appear
+        h = find_dialog()
+        if h:
+            u.SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040)  # always on top, no move/size, show
+            fg_tid = u.GetWindowThreadProcessId(u.GetForegroundWindow(), None)
+            my_tid = u.GetWindowThreadProcessId(h, None)
+            u.AttachThreadInput(fg_tid, my_tid, True)
+            u.SetForegroundWindow(h); u.BringWindowToTop(h)
+            u.AttachThreadInput(fg_tid, my_tid, False)
+            return
+        time.sleep(0.1)
+
+threading.Thread(target=bring_to_front, daemon=True).start()
+root = tk.Tk(); root.withdraw(); root.attributes("-topmost", True)
+initial = sys.argv[1] if sys.argv[1] and os.path.isdir(sys.argv[1]) else os.path.expanduser("~")
+p = filedialog.askdirectory(initialdir=initial, title=TITLE, mustexist=True, parent=root)
+print(p or "")
+'''
+_RAISE_SCRIPT = r'''
+import ctypes, sys
+from ctypes import wintypes
+u = ctypes.windll.user32
+u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+u.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+u.GetForegroundWindow.restype = wintypes.HWND
+u.FindWindowW.restype = wintypes.HWND
+HWND_TOPMOST = wintypes.HWND(-1)
+h = u.FindWindowW(None, sys.argv[1])
+if h:
+    u.ShowWindow(h, 9); u.SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040); u.SetForegroundWindow(h)
+'''
+_picker_lock = threading.Lock()
+_picker_title: list[str] = []
+
+
+class PickerBusy(ValueError):
+    pass
+
+
+def pick_folder(initial: str | None, title: str) -> str | None:
+    if not _picker_lock.acquire(blocking=False):
+        # Already open somewhere: bring it back in front instead of failing.
+        if _picker_title:
+            subprocess.run([sys.executable, "-c", _RAISE_SCRIPT, _picker_title[0]], timeout=10,
+                           stdin=subprocess.DEVNULL, capture_output=True)
+        raise PickerBusy("The folder window is already open. It's now in front of your browser.")
+    _picker_title[:] = [title]
+    try:
+        r = subprocess.run([sys.executable, "-c", _PICKER_SCRIPT, initial or "", title],
+                           capture_output=True, text=True, timeout=900, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None
+    finally:
+        _picker_title.clear()
+        _picker_lock.release()
+    p = r.stdout.strip()
+    return str(Path(p)) if p else None
+
+
+def _live_duplicates(report, path_of: dict[str, str], state: dict[str, dict]) -> dict[str, dict]:
+    """Duplicate info per file, updated for files already sent to the Recycle Bin.
+
+    A file stops being shown as a duplicate once all its twins are recycled.
+    Moved twins still count (both copies still exist) and show their new place.
+    """
+    root = Path(report.request.authorized_root)
+    where = lambda fid: (str(Path(state[fid]["current"]).relative_to(root)).replace("\\", "/")  # noqa: E731
+                         if fid in state and state[fid]["status"] == "moved" else path_of[fid])
+    out: dict[str, dict] = {}
+    for g in report.duplicate_groups:
+        alive = [f for f in g.file_ids if state.get(f, {}).get("status") != "recycled"]
+        recycled = [f for f in g.file_ids if f not in alive]
+        for fid in g.file_ids:
+            others = [o for o in alive if o != fid]
+            out[fid] = {"group_id": g.group_id, "others": [where(o) for o in others],
+                        "recycled_twins": [path_of[o] for o in recycled if o != fid],
+                        "active": fid in alive and bool(others)}
+    return out
+
+
 def build_view(store: Store, report_id: str) -> dict:
     report = store.load_report(report_id)
     root = report.request.authorized_root
@@ -122,12 +238,6 @@ def build_view(store: Store, report_id: str) -> dict:
     rec_dump = lambda r: json.loads(r.model_dump_json())  # noqa: E731
 
     path_of = {f.file_id: f.rel_path for f in report.files}
-    dup_of: dict[str, dict] = {}
-    for g in report.duplicate_groups:
-        rec = next((r for r in recs if r.id == f"dup-{g.group_id}"), None)
-        for fid in g.file_ids:
-            dup_of[fid] = {"group_id": g.group_id, "others": [path_of[o] for o in g.file_ids if o != fid],
-                           "rec": rec_dump(rec) if rec else None}
     cat_of = {r.id[4:]: rec_dump(r) for r in recs if r.id.startswith("cat-")}
     problems: dict[str, list[str]] = {}
     for lim in report.limitations:
@@ -145,6 +255,8 @@ def build_view(store: Store, report_id: str) -> dict:
             state[a["file_id"]] = {"status": "recycled", "current": None, "action_id": a["action_id"]}
         elif a["action"] == "undo":
             state[a["file_id"]] = {"status": "present", "current": a["destination"], "action_id": None}
+    dup_of = _live_duplicates(report, path_of, state)
+    ai_rejected = {(j.candidate or {}).get("file_id") for j in report.rejections}
 
     sections: dict[str, list] = {name: [] for name, _ in TYPE_GROUPS}
     sections["Other"] = []
@@ -154,7 +266,8 @@ def build_view(store: Store, report_id: str) -> dict:
             "file_id": f.file_id, "rel_path": f.rel_path, "name": Path(f.rel_path).name,
             "folder": str(Path(f.rel_path).parent).replace("\\", "/"), "size": f.size, "mtime_ns": f.mtime_ns,
             "read_status": f.read_status, "duplicate": dup_of.get(f.file_id), "category": cat_of.get(f.file_id),
-            "problems": problems.get(f.file_id, []), "flag": flags.get(f.rel_path), **st,
+            "problems": problems.get(f.file_id, []), "flag": flags.get(f.rel_path),
+            "ai_rejected": f.file_id in ai_rejected, **st,
         })
 
     snap = report.snapshot
@@ -166,7 +279,7 @@ def build_view(store: Store, report_id: str) -> dict:
     return {
         "report": {"report_id": report.report_id, "created_at": report.created_at.isoformat(), "root": root,
                    "job_status": report.job_status, "ai_status": report.ai_status, "timings": report.timings_s,
-                   "duplicate_groups": len(report.duplicate_groups)},
+                   "duplicate_groups": len({d["group_id"] for d in dup_of.values() if d["active"]})},
         "categories": report.request.category_ids,
         "sections": [{"name": n, "files": fs} for n, fs in sections.items() if fs],
         "memory": memory,
@@ -285,6 +398,27 @@ def make_handler(app: AppState, port: int):
 
     def r_browse(q):
         return 200, browse(q.get("path"))
+
+    def r_pick(d):
+        """Open the Windows folder picker. mode=scan picks a scan folder;
+        mode=move picks a destination that must be inside the scanned folder."""
+        if d.get("mode") == "move":
+            s = app.store()
+            try:
+                root = Path(s.load_report(d["report_id"]).request.authorized_root)
+            finally:
+                s.close()
+            picked = pick_folder(str(root), "Choose where to move the file (inside the scanned folder)")
+            if not picked:
+                return 200, {"path": None}
+            p = Path(picked).resolve()
+            if p == root:
+                raise ValueError("Pick or create a subfolder inside the scanned folder.")
+            if not p.is_relative_to(root):
+                raise ValueError(f"Pick a folder inside {root}. Files can only be moved within the scanned folder.")
+            return 200, {"path": str(p), "subfolder": p.relative_to(root).as_posix()}
+        picked = pick_folder(str(d.get("initial") or Path.home()), "Choose a folder to scan")
+        return 200, {"path": picked}
 
     def r_preview(d):
         root = validate_root(str(d.get("folder", "")), allow_cloud_synced=bool(d.get("allow_cloud")))
@@ -421,6 +555,7 @@ def make_handler(app: AppState, port: int):
         ("GET", "/api/status"): r_status,
         ("GET", "/api/quick-folders"): r_quick,
         ("GET", "/api/browse"): r_browse,
+        ("POST", "/api/pick-folder"): r_pick,
         ("POST", "/api/preview"): r_preview,
         ("POST", "/api/scan"): r_scan,
         ("GET", "/api/job"): r_job,
@@ -437,11 +572,27 @@ def make_handler(app: AppState, port: int):
     return Handler
 
 
+class _ExclusiveServer(ThreadingHTTPServer):
+    """Refuses to share the port. Python's default (SO_REUSEADDR) lets a second
+    copy bind the same port on Windows, so an old server keeps answering."""
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def serve(port: int = 8765, store_path: Path | None = None, model: str = ai.DEFAULT_MODEL,
           endpoint: str = ai.DEFAULT_ENDPOINT, open_browser: bool = True) -> None:
     app = AppState(store_path, model, endpoint)
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port))
     url = f"http://127.0.0.1:{port}/"
+    try:
+        server = _ExclusiveServer(("127.0.0.1", port), make_handler(app, port))
+    except OSError:
+        print(f"WOOA is already running at {url}\n"
+              "Stop that copy first (press Ctrl+C in its terminal), then run this command again.")
+        return
     print(f"WOOA is running at {url}  (this computer only). Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()

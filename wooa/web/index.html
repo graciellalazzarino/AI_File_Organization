@@ -52,6 +52,11 @@ details.section>summary h3{display:inline}.count{background:#e3ecee;border-radiu
 .badge.dup{background:#e0e7ff;color:#312e81}.badge.ai{background:var(--aibg);color:var(--ai)}.badge.fact{background:var(--factbg);color:var(--fact)}
 .badge.prob{background:#fde2df;color:var(--warn)}.badge.flag{background:#ffe0a8;color:#5b3200}.badge.done{background:#cdeedd;color:#14532d}
 .badge.status{background:#ece4f7;color:#4c1d95}
+.lines{list-style:none;margin:2px 0;padding:0;display:grid;gap:3px}
+.lines li{display:flex;gap:8px;align-items:baseline;font-size:.93rem}.lines .ic{width:1.3em;flex:none;text-align:center}
+.lines li.done{color:#14532d;font-weight:600}.lines li.flag{color:#7a3e00;font-weight:600}.lines li.dup{color:#312e81;font-weight:600}
+.lines li.ai{color:var(--ai);font-weight:600}.lines li.prob{color:var(--warn)}
+details.why summary{cursor:pointer;color:var(--muted)}details.why p{margin:6px 0 0}
 .why{font-size:.9rem;margin:0}.actions{display:flex;flex-wrap:wrap;gap:6px}.actions button{padding:5px 10px;font-size:.88rem}
 .attention{border:2px solid var(--flag);background:var(--flagbg)}
 .attention ul{margin:8px 0 0;padding-left:20px}
@@ -68,7 +73,7 @@ dialog .dbody{padding:18px;display:grid;gap:12px}dialog .dfoot{padding:12px 18px
 </head>
 <body>
 <header>
-  <div class="brand"><img src="/logo.png" alt="WOOA" width="222" height="52"><div><h1>File Assistant</h1><div class="sub">Runs on this computer only · nothing changes without your confirmation</div></div></div>
+  <div class="brand"><img src="/logo.png" alt="WOOA" width="222" height="52"><div><h1>File Assistant</h1><div class="sub">Windows Optimization and Organization Assistant</div></div></div>
   <div class="row"><button id="flagPill" class="pill flags hidden" title="Files that need your attention"></button><span id="aiPill" class="pill">Checking AI…</span></div>
 </header>
 <main>
@@ -78,7 +83,8 @@ dialog .dbody{padding:18px;display:grid;gap:12px}dialog .dfoot{padding:12px 18px
     <p class="muted small">Pick one folder. Only files inside it are read. Windows system and app folders can't be scanned.</p>
     <div class="quick" id="quick"></div>
     <div class="row">
-      <button id="browseBtn">📂 Browse for another folder…</button>
+      <button id="pickBtn">📂 Browse for another folder…</button>
+      <button id="browseBtn">Pick from a list</button>
       <span class="muted small">or type a path:</span>
       <input id="pathInput" type="text" placeholder="C:\Users\you\Downloads" style="max-width:420px">
       <button id="usePath">Use this path</button>
@@ -155,6 +161,8 @@ async function api(path, body) {
   if (body !== undefined) { opts.method = 'POST'; opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const res = await fetch(path, opts);
   const data = await res.json().catch(() => ({error: 'Bad response from server'}));
+  if (res.status === 404 && data.error === 'Unknown endpoint')
+    throw new Error('WOOA was updated but the old version is still running. Restart it: press Ctrl+C in its terminal, run "python -m wooa serve", then reload this page.');
   if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
   return data;
 }
@@ -198,6 +206,20 @@ async function browseTo(path) {
     $('dirs').replaceChildren(...(dirs.length ? dirs : [el('p', {class: 'muted small', text: 'No subfolders.'})]));
   } catch (e) { $('browseNote').textContent = e.message; }
 }
+let picking = false;
+$('pickBtn').onclick = async () => {
+  const b = $('pickBtn');
+  $('chooseError').textContent = '';
+  if (picking) {  // window already open: ask the server to bring it back in front
+    try { await api('/api/pick-folder', {mode: 'scan'}); } catch (e) { toast(e.message); }
+    return;
+  }
+  picking = true;
+  b.textContent = 'A folder window opened. Click here if you can\'t see it';
+  try { const r = await api('/api/pick-folder', {mode: 'scan', initial: selected}); if (r.path) selectFolder(r.path); }
+  catch (e) { $('chooseError').textContent = e.message; }
+  finally { picking = false; b.textContent = '📂 Browse for another folder…'; }
+};
 $('browseBtn').onclick = () => { $('browser').classList.toggle('open'); if ($('browser').classList.contains('open')) browseTo(selected || ''); };
 $('usePath').onclick = () => { const p = $('pathInput').value.trim(); if (p) selectFolder(p); };
 $('pathInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('usePath').click(); });
@@ -306,50 +328,78 @@ const sectionIcon = n => ({Documents:'📄', Images:'🖼', Video:'🎬', Audio:
 $('search').addEventListener('input', () => view && render());
 $('onlyAttention').addEventListener('change', () => view && render());
 
+// One short, plain sentence per fact about the file.
+function fileLines(f) {
+  const lines = [];
+  const c = f.category;
+  if (f.status === 'recycled') lines.push(['🗑', 'Sent to the Recycle Bin.', 'done']);
+  if (f.status === 'moved') lines.push(['📁', 'Moved to folder: ' + folderOf(f.current), 'done']);
+  if (f.flag) lines.push(['⚑', 'Needs attention' + (f.flag.note ? ': ' + f.flag.note : '.'), 'flag']);
+  const d = f.duplicate;
+  if (d && (d.active ?? d.others.length > 0)) lines.push(['👯', 'Identical copy: ' + d.others.join(', '), 'dup']);
+  else if (d && f.status !== 'recycled' && (d.recycled_twins || []).length) lines.push(['✔', 'Its identical copy is in the Recycle Bin. This is now the only copy.', 'done']);
+  if (f.status !== 'present') return lines;  // moved/recycled: only say where it went
+  if (!c && f.ai_rejected) lines.push(['🏷', 'No category: the AI\'s answer failed the safety check.', '']);
+  if (c) {
+    const userSet = c.method === 'user correction';
+    if (c.kind === 'category_placement' && (c.review_status === 'accepted' || userSet)) lines.push(['🏷', `Category: ${c.proposed_category}. File stays where it is.`, 'done']);
+    else if (c.kind === 'category_placement' && c.review_status === 'rejected') lines.push(['✖', 'You rejected the AI\'s category.', '']);
+    else if (c.kind === 'category_placement' && c.review_status === 'deferred') lines.push(['⏸', `Decide later: AI suggested "${c.proposed_category}".`, '']);
+    else if (c.kind === 'category_placement') lines.push(['🤖', `AI suggests category: ${c.proposed_category}`, 'ai']);
+    else lines.push(['🏷', 'No category yet.', '']);
+  }
+  f.problems.forEach(p => lines.push(['⚠', plainProblem(p), 'prob']));
+  return lines;
+}
+const folderOf = p => { const root = view.report.root.replace(/[\\/]+$/, ''); const rel = p.startsWith(root) ? p.slice(root.length + 1) : p; const parts = rel.split(/[\\/]/); parts.pop(); return parts.join('\\') || '(top folder)'; };
+function plainProblem(p) {
+  const msg = p.replace(/^[A-Z_]+: /, '');
+  if (/image-only/.test(msg)) return 'This PDF is a scanned image, so its text could not be read.';
+  if (/legacy Word/.test(msg)) return 'Old .doc format: contents could not be read (save it as .docx).';
+  if (/encrypted/.test(msg)) return 'This PDF is password-protected, so its text could not be read.';
+  if (/changed/.test(msg)) return 'The file changed during the scan. Scan again to check it.';
+  if (/access denied/i.test(msg)) return 'Windows did not allow this file to be read.';
+  return msg.charAt(0).toUpperCase() + msg.slice(1);
+}
+
 function fileCard(f) {
   const gone = f.status !== 'present';
-  const badges = [];
-  if (f.flag) badges.push(el('span', {class: 'badge flag', text: '⚑ Flagged' + (f.flag.note ? ': ' + f.flag.note : '')}));
-  if (f.status === 'moved') badges.push(el('span', {class: 'badge done', text: 'Moved to ' + f.current}));
-  if (f.status === 'recycled') badges.push(el('span', {class: 'badge done', text: 'In Recycle Bin'}));
-  if (f.duplicate) badges.push(el('span', {class: 'badge dup', text: 'Exact duplicate of ' + f.duplicate.others.join(', ')}));
   const c = f.category;
-  if (c && c.kind === 'category_placement') badges.push(el('span', {class: 'badge ' + (c.from_model ? 'ai' : 'fact'), text: (c.from_model ? 'AI suggests: ' : 'Category: ') + c.proposed_category + ` (${c.review_status.replace('_', ' ')})`}));
-  if (c && c.kind === 'manual_review') badges.push(el('span', {class: 'badge', text: 'No category yet'}));
-  f.problems.forEach(p => badges.push(el('span', {class: 'badge prob', text: p})));
-
   const acts = [];
   if (!gone) {
-    acts.push(el('button', {text: f.flag ? 'Clear flag' : '⚑ Flag', onclick: () => f.flag ? setFlag(f, false) : openFlag(f)}));
-    if (c && c.kind === 'category_placement' && c.review_status === 'pending_review') {
-      acts.push(el('button', {text: '✔ Accept suggestion', onclick: () => review(c, 'accept')}));
-      acts.push(el('button', {text: '✖ Reject', onclick: () => review(c, 'reject')}));
-      acts.push(el('button', {text: 'Later', onclick: () => review(c, 'defer')}));
+    acts.push(el('button', {text: f.flag ? 'Remove flag' : '⚑ Flag', onclick: () => f.flag ? setFlag(f, false) : openFlag(f)}));
+    if (c && c.kind === 'category_placement' && c.review_status === 'pending_review' && c.method !== 'user correction') {
+      acts.push(el('button', {text: `✔ Use "${c.proposed_category}"`, onclick: () => review(f, c, 'accept')}));
+      acts.push(el('button', {text: '✖ Not right', onclick: () => review(f, c, 'reject')}));
+      acts.push(el('button', {text: 'Decide later', onclick: () => review(f, c, 'defer')}));
     }
     if (c) {
-      const sel = el('select', {'aria-label': 'Set category', style: 'width:auto', onchange: e => { if (e.target.value) review(c, 'correct', e.target.value); }},
-        el('option', {value: '', text: 'Set category…'}), ...cats.map(k => el('option', {value: k, text: k})));
-      acts.push(sel);
+      acts.push(el('select', {'aria-label': 'Change category', style: 'width:auto', onchange: e => { if (e.target.value) review(f, c, 'correct', e.target.value); }},
+        el('option', {value: '', text: c.proposed_category ? 'Change category…' : 'Set category…'}), ...cats.map(k => el('option', {value: k, text: k}))));
     }
-    acts.push(el('button', {text: '📁 Move…', onclick: () => startAction(f, 'move')}));
-    acts.push(el('button', {class: 'danger', text: '🗑 Recycle…', onclick: () => startAction(f, 'recycle')}));
+    acts.push(el('button', {text: '📁 Move…', onclick: () => startMove(f)}));
+    acts.push(el('button', {class: 'danger', text: '🗑 Recycle…', onclick: () => planAction(f, 'recycle')}));
   }
   if (f.status === 'moved') acts.push(el('button', {text: '↶ Undo move', onclick: () => undo(f)}));
   if (f.status !== 'recycled') acts.push(el('button', {text: 'Show in Explorer', onclick: () => api('/api/open-location', {report_id: view.report.report_id, file_id: f.file_id, current: f.current}).catch(e => toast(e.message))}));
 
+  const showWhy = c && c.kind === 'category_placement' && c.from_model && c.rationale && c.review_status === 'pending_review' && c.method !== 'user correction';
   return el('div', {class: 'file' + (f.flag ? ' flagged' : '') + (gone ? ' gone' : ''), id: 'file-' + f.file_id},
     el('div', {class: 'fname', text: f.name}),
     el('div', {class: 'fmeta', text: `${f.folder === '.' ? '(top folder)' : f.folder} · ${fmtSize(f.size)} · modified ${fmtDate(f.mtime_ns)}`}),
-    badges.length ? el('div', {class: 'badges'}, ...badges) : null,
-    c && c.rationale && c.kind === 'category_placement' ? el('p', {class: 'why muted', text: 'Why: ' + c.rationale}) : null,
+    el('ul', {class: 'lines'}, ...fileLines(f).map(([icon, text, cls]) => el('li', {class: cls}, el('span', {class: 'ic', text: icon}), el('span', {text})))),
+    showWhy ? el('details', {class: 'why small'}, el('summary', {text: 'Why the AI suggested this'}), el('p', {text: c.rationale})) : null,
     el('div', {class: 'actions'}, ...acts));
 }
 
 // ---------------------------------------------------------------- review + flags
-async function review(c, decision, category) {
+async function review(f, c, decision, category) {
   try {
     await api('/api/review', {report_id: view.report.report_id, rec_id: c.id, decision, revision: c.revision, category});
-    toast(decision === 'correct' ? `Category set to ${category} (recorded only; file not moved)` : `Recorded: ${decision}. Nothing was changed on disk.`);
+    toast({accept: `${f.name}: category set to "${c.proposed_category}". The file was not moved.`,
+           reject: `${f.name}: AI suggestion rejected.`,
+           defer: `${f.name}: saved to decide later.`,
+           correct: `${f.name}: category changed to "${category}". The file was not moved.`}[decision]);
     await loadReport(view.report.report_id);
   } catch (e) { toast(e.message); }
 }
@@ -360,7 +410,7 @@ $('flagSave').onclick = async () => { $('flagDlg').close(); await setFlag(flagTa
 async function setFlag(f, flagged, note) {
   try {
     await api('/api/flag', {report_id: view.report.report_id, file_id: f.file_id, flagged, note});
-    toast(flagged ? 'Flagged - it will show under "Needs your attention".' : 'Flag cleared.');
+    toast(flagged ? `${f.name} flagged. It's listed under "Needs your attention".` : `Flag removed from ${f.name}.`);
     await loadReport(view.report.report_id);
   } catch (e) { toast(e.message); }
 }
@@ -375,40 +425,53 @@ async function refreshFlags() {
 }
 
 // ---------------------------------------------------------------- file actions (explicit confirmation)
-async function startAction(f, action) {
+function startMove(f) {
   const body = $('actionBody'), next = $('actionNext');
-  $('actionTitle').textContent = action === 'move' ? 'Move a file' : 'Send a file to the Recycle Bin';
-  if (action === 'move') {
-    const suggested = f.category && f.category.proposed_category ? f.category.proposed_category : '';
-    const input = el('input', {type: 'text', value: suggested, placeholder: 'e.g. coursework or school/CEN4010'});
-    body.replaceChildren(el('p', {class: 'fname', text: f.rel_path}),
-      el('label', {}, document.createTextNode('Move into this folder (inside ' + view.report.root + '):'), input),
-      el('p', {class: 'small muted', text: 'The folder is created if needed. Existing files are never overwritten.'}));
-    next.textContent = 'Review move';
-    next.disabled = false;
-    next.onclick = () => planAction(f, 'move', input.value);
-  } else {
-    body.replaceChildren(el('p', {class: 'fname', text: f.rel_path}),
-      f.duplicate ? el('p', {class: 'small', text: 'An identical copy exists at: ' + f.duplicate.others.join(', ')}) : el('p', {class: 'warnbox small', text: 'No identical copy of this file was found in the scan.'}),
-      el('p', {class: 'small muted', text: 'You can restore it later from the Windows Recycle Bin.'}));
-    next.textContent = 'Review';
-    next.disabled = false;
-    next.onclick = () => planAction(f, 'recycle');
-  }
+  $('actionTitle').textContent = 'Move ' + f.name;
+  const input = el('input', {type: 'text', value: (f.category && f.category.proposed_category) || '', placeholder: 'e.g. coursework or school\\CEN4010'});
+  const err = el('p', {class: 'error'});
+  let movePicking = false;
+  const browseBtn = el('button', {text: '📂 Browse…', onclick: async () => {
+    err.textContent = '';
+    if (movePicking) { try { await api('/api/pick-folder', {mode: 'move', report_id: view.report.report_id}); } catch (e) { toast(e.message); } return; }
+    movePicking = true; browseBtn.textContent = 'Window opened. Click if hidden';
+    try { const r = await api('/api/pick-folder', {mode: 'move', report_id: view.report.report_id}); if (r.subfolder) input.value = r.subfolder.replaceAll('/', '\\'); }
+    catch (e) { err.textContent = e.message; }
+    finally { movePicking = false; browseBtn.textContent = '📂 Browse…'; }
+  }});
+  body.replaceChildren(
+    el('p', {text: 'Which folder should it go in?'}),
+    el('div', {class: 'row'}, el('div', {style: 'flex:1;min-width:200px'}, input), browseBtn),
+    el('p', {class: 'small muted', text: `Type a folder name or browse. It must be inside ${view.report.root}. A new folder is created if needed.`}),
+    err);
+  next.textContent = 'Next';
+  next.disabled = false;
+  next.onclick = () => planAction(f, 'move', input.value);
   $('actionDlg').showModal();
 }
 async function planAction(f, action, subfolder) {
   const body = $('actionBody'), next = $('actionNext');
+  $('actionTitle').textContent = action === 'move' ? 'Move ' + f.name : 'Recycle ' + f.name;
   try {
     const p = await api('/api/actions/plan', {report_id: view.report.report_id, file_id: f.file_id, action, subfolder});
-    const check = el('input', {type: 'checkbox', id: 'ackBox'});
+    const check = el('input', {type: 'checkbox'});
+    const headline = action === 'move'
+      ? `Move "${f.name}" into the "${folderOf(p.to)}" folder?`
+      : `Send "${f.name}" to the Recycle Bin?`;
+    const twin = action === 'recycle'
+      ? (f.duplicate && (f.duplicate.active ?? f.duplicate.others.length > 0)
+          ? el('p', {text: '✔ An identical copy stays at: ' + f.duplicate.others.join(', ')})
+          : el('p', {class: 'warnbox', text: '⚠ No identical copy was found. This is the only copy of this file.'}))
+      : null;
     body.replaceChildren(
-      el('p', {class: 'warnbox', text: action === 'move' ? 'This will MOVE the file on your disk.' : 'This will send the file to the Recycle Bin.'}),
-      el('div', {}, el('div', {class: 'muted small', text: 'From'}), el('div', {class: 'pathline', text: p.from})),
-      el('div', {}, el('div', {class: 'muted small', text: 'To'}), el('div', {class: 'pathline', text: p.to})),
-      el('label', {class: 'row'}, check, document.createTextNode(' I give permission to make this change to this file.')),
-      el('p', {class: 'small muted', text: 'The file is checked again (size, date and contents) right before the change. This confirmation expires in 5 minutes.'}));
-    next.textContent = action === 'move' ? 'Confirm move' : 'Confirm: send to Recycle Bin';
+      el('p', {class: 'fname', style: 'font-size:1.1rem', text: headline}),
+      twin,
+      el('details', {class: 'small'}, el('summary', {text: 'Show exact paths'}),
+        el('div', {class: 'muted', text: 'From'}), el('div', {class: 'pathline', text: p.from}),
+        el('div', {class: 'muted', text: 'To'}), el('div', {class: 'pathline', text: p.to})),
+      el('label', {class: 'row'}, check, document.createTextNode(action === 'move' ? ' Yes, move this file' : ' Yes, send it to the Recycle Bin')),
+      el('p', {class: 'small muted', text: action === 'move' ? 'Nothing gets overwritten. You can undo this.' : 'You can restore it from the Recycle Bin later.'}));
+    next.textContent = action === 'move' ? 'Move file' : 'Send to Recycle Bin';
     next.disabled = true;
     check.onchange = () => { next.disabled = !check.checked; };
     next.onclick = async () => {
@@ -416,16 +479,22 @@ async function planAction(f, action, subfolder) {
       try {
         await api('/api/actions/execute', {token: p.token});
         $('actionDlg').close();
-        toast(action === 'move' ? 'Moved. You can undo this from the file card.' : 'Sent to the Recycle Bin.');
+        const hadTwin = action === 'recycle' && f.duplicate && (f.duplicate.active ?? f.duplicate.others.length > 0);
+        toast(action === 'move' ? `${f.name} moved to "${folderOf(p.to)}". You can undo this on the file.`
+                                : `${f.name} sent to the Recycle Bin.` + (hadTwin ? ' Its copy is no longer marked as a duplicate.' : ''));
         await loadReport(view.report.report_id);
       } catch (e) { body.append(el('p', {class: 'error', text: 'Not done: ' + e.message})); }
     };
-  } catch (e) { body.append(el('p', {class: 'error', text: e.message})); }
+    if (!$('actionDlg').open) $('actionDlg').showModal();
+  } catch (e) {
+    if (!$('actionDlg').open) { body.replaceChildren(); next.disabled = true; $('actionDlg').showModal(); }
+    body.append(el('p', {class: 'error', text: e.message}));
+  }
 }
 $('actionCancel').onclick = () => $('actionDlg').close();
 async function undo(f) {
-  if (!confirm(`Move "${f.name}" back to its original location?`)) return;
-  try { await api('/api/actions/undo', {action_id: f.action_id}); toast('Moved back.'); await loadReport(view.report.report_id); }
+  if (!confirm(`Move "${f.name}" back to where it was?`)) return;
+  try { await api('/api/actions/undo', {action_id: f.action_id}); toast(`${f.name} is back in its original folder.`); await loadReport(view.report.report_id); }
   catch (e) { toast(e.message); }
 }
 
