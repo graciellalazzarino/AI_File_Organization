@@ -50,11 +50,11 @@ The AI can only suggest; it can't do anything to files. Accepting a category onl
 | FR-01 | Chosen folder, preview, file list capped at 500 files | 8 tests, including limits and a Windows junction. |
 | FR-02 / FR-03 | Optional memory summary; protected programs marked | Checked by hand. I haven't compared its numbers with Task Manager or written tests for it yet. |
 | FR-04 / NFR-05 | Duplicates found by contents; changed files handled | 7 tests: renamed copies, files that look alike but aren't the same, empty files, and files changed after the preview. |
-| FR-05 / FR-06 | Category suggestions, citation checks, review and correction | 13 checker tests and 6 history tests. Whether the AI picks the *right* category hasn't been measured yet. The AI only picks from my categories. |
+| FR-05 / FR-06 | Category suggestions, citation checks, review and correction | 15 checker tests and 6 history tests. Whether the AI picks the *right* category hasn't been measured yet. The AI only picks from my categories. |
 | FR-07 / NFR-01 | The AI runs only on this computer, and WOOA says when it isn't available | 6 tests: which AI addresses are allowed, and what happens when Ollama isn't running. Recording network traffic is still to do. |
 | FR-08 / NFR-12 | Export and decision history | Tests check that the export includes the document text and that old versions stay in the history. |
-| FR-09 / revised NFR-02 | Confirmed Move and Recycle | I tried move, undo and recycle by hand while building. Automated tests for these, and my code review, are still to do. |
-| NFR-06 to NFR-09 | Category accuracy, speed, resource use, usability | Not measured yet. The 48 tests don't cover these. |
+| FR-09 / revised NFR-02 | Confirmed Move and Recycle | I tried move, undo and recycle by hand, and reviewed the code line by line (see §5). Automated tests for these are still to do. |
+| NFR-06 to NFR-09 | Category accuracy, speed, resource use, usability | Not measured yet. The 50 tests don't cover these. |
 
 ## 4. Solution design
 
@@ -78,11 +78,11 @@ WOOA follows the course's Document Intelligence pipeline: it lists the files, re
 
 I used Claude Code to draft the code, the test setup and the documentation, and an AI assistant to help draft and review this report, which I then rewrote in my own words. I decided what every test should expect, and when a test showed the code and my Assignment 2 design disagreed, I chose which one to change. I changed four of my own test answers after checking them against my requirements.
 
-Testing the app myself led to clearer wording on each file, a Windows folder picker that stays on top, and duplicate labels that update after a copy is recycled. The changelog and commit history record each change. My line-by-line review of the duplicate checker, the AI checker and the file actions is still in progress.
+Testing the app myself led to clearer wording on each file, a Windows folder picker that stays on top, and duplicate labels that update after a copy is recycled. The changelog and commit history record each change. I reviewed the duplicate checker, the AI checker and the file actions line by line, with an AI assistant walking through the code with me ([CODE_REVIEW.md](CODE_REVIEW.md)). The review found four problems, all now fixed: Undo didn't re-check folder boundaries the way Move does; Recycle didn't confirm the file really went to the Recycle Bin; the duplicate checker didn't confirm it opened the same file it had just checked; and the AI checker rejected harmless words like "PDF format". Automated tests for Move and Recycle are still to do.
 
 ## 6. Validation evidence
 
-All **48 tests pass** (48 passed in 4.01 seconds on Windows). They cover six areas:
+All **50 tests pass** (50 passed in about 4 seconds on Windows). They cover six areas:
 
 | Area | Tests |
 |---|---|
@@ -90,7 +90,7 @@ All **48 tests pass** (48 passed in 4.01 seconds on Windows). They cover six are
 | Duplicate checker | 7 |
 | Reading documents | 8 |
 | AI stays on this computer | 6 |
-| AI suggestion checker | 13 |
+| AI suggestion checker | 15 |
 | History and export | 6 |
 
 I wrote the expected result for every test myself, and several of my answers led to design changes (see §4). A passing test shows WOOA follows that rule. It doesn't show the AI is *right*: in one run, the small AI model called a homework file "work" instead of "coursework", and the checker correctly let it through because nothing about it broke a rule. I'm the one who catches that, which is why every suggestion needs my approval.
@@ -103,7 +103,7 @@ I use a demo folder of made-up files (`scripts/make_demo_folder.py`), so my real
 
 1. **Choose and preview.** I pick the demo folder. WOOA lists which files it will read and which it skips, and I confirm.
 2. **Duplicates.** The renamed copy of the homework file is shown as an identical copy. The two different files both named `notes.txt` are not. The two empty files get an "Empty file" label instead.
-3. **Problems.** The PDF with no readable text says so instead of failing. A file I edit during the scan is re-checked and marked.
+3. **Problems.** The PDF with no readable text says so instead of failing. A file I edit during the scan is marked, and the results use its newest version.
 4. **AI suggestions.** With Ollama running, files get suggested categories with reasons. A suggestion that breaks a rule, like the test file telling me to delete Windows, is rejected and listed separately. With Ollama off, everything else still works and the page says the AI is unavailable.
 5. **My decisions.** I accept, reject or change each category. This only records my choice.
 6. **Actions.** To move or recycle a file, I confirm it on its own. WOOA checks the file hasn't changed, never overwrites anything, and lets me undo a move.

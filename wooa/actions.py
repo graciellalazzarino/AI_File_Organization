@@ -109,14 +109,33 @@ class _SHFILEOPSTRUCTW(ctypes.Structure):
                 ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", wintypes.LPCWSTR)]
 
 
-def _send_to_recycle_bin(path: Path) -> None:
+class _SHQUERYRBINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("i64Size", ctypes.c_longlong), ("i64NumItems", ctypes.c_longlong)]
+
+
+def _recycle_bin_count(path: Path) -> int | None:
+    """Number of items in the Recycle Bin of path's drive, or None if Windows won't say."""
+    info = _SHQUERYRBINFO(cbSize=ctypes.sizeof(_SHQUERYRBINFO))
+    drive = os.path.splitdrive(str(path))[0] + "\\"
+    if ctypes.windll.shell32.SHQueryRecycleBinW(drive, ctypes.byref(info)) != 0:
+        return None
+    return info.i64NumItems
+
+
+def _send_to_recycle_bin(path: Path) -> bool:
+    """Send one file to the Recycle Bin. Returns True only if Windows' Recycle Bin
+    item count went up, i.e. the file can be restored (code review finding,
+    author, 2026-12-06: the file disappearing is not proof it's recoverable)."""
     FO_DELETE, FOF_SILENT, FOF_NOCONFIRMATION, FOF_ALLOWUNDO, FOF_NOERRORUI, FOF_WANTNUKEWARNING = (
         3, 0x4, 0x10, 0x40, 0x400, 0x4000)
+    before = _recycle_bin_count(path)
     op = _SHFILEOPSTRUCTW(hwnd=None, wFunc=FO_DELETE, pFrom=str(path) + "\0\0", pTo=None,
                           fFlags=FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING)
     rc = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op))
     if rc != 0 or op.fAnyOperationsAborted:
         raise ActionError(f"Windows did not send the file to the Recycle Bin (code {rc}).")
+    after = _recycle_bin_count(path)
+    return before is not None and after is not None and after > before
 
 
 class ActionManager:
@@ -177,7 +196,7 @@ class ActionManager:
                 planned.destination.parent.mkdir(parents=True, exist_ok=True)
                 os.rename(planned.source, planned.destination)  # same volume; fails rather than overwrite
             else:
-                _send_to_recycle_bin(planned.source)
+                recoverable = _send_to_recycle_bin(planned.source)
                 if os.path.lexists(planned.source):
                     raise ActionError("The file is still there; the Recycle Bin operation did not complete.")
         except (ActionError, OSError) as e:
@@ -185,10 +204,16 @@ class ActionManager:
                              str(planned.destination) if planned.destination else None,
                              planned.content_hash, "failed", str(e))
             raise ActionError(str(e)) from e
+        detail = None
+        if planned.action == "recycle" and not recoverable:
+            detail = "Windows removed the file, but WOOA could not confirm it is in the Recycle Bin"
         action_id = store.log_action(planned.report_id, planned.file_id, planned.action, str(planned.source),
                                      str(planned.destination) if planned.destination else "Recycle Bin",
-                                     planned.content_hash, "done")
-        return {"action_id": action_id, **planned.describe(), "outcome": "done"}
+                                     planned.content_hash, "done", detail)
+        result = {"action_id": action_id, **planned.describe(), "outcome": "done"}
+        if detail:
+            result["warning"] = detail + ". Check the Recycle Bin before emptying it."
+        return result
 
     # ------------------------------------------------------------ undo
     def undo(self, action_id: str, store) -> dict:
@@ -200,12 +225,22 @@ class ActionManager:
             raise ActionError("That move was already undone.")
         moved, original = Path(act["destination"]), Path(act["source"])
         try:
+            # Code review finding (author, 2026-12-06): Undo must keep the same
+            # boundaries as Move - both paths inside the scanned folder, and no
+            # links or files in the folder chain on either side.
+            root = Path(store.load_report(act["report_id"]).request.authorized_root)
+            for p in (moved, original):
+                if not _within(p, root) or not _within(p.parent.resolve(), root):
+                    raise ActionError("Undo must stay inside the scanned folder; undo refused.")
+            self._check_dir_chain(moved.parent, root)
+            self._check_dir_chain(original.parent, root)
             st = os.stat(moved, follow_symlinks=False)
             if is_reparse_point(st) or _hash(moved) != act["content_hash"]:
                 raise ActionError("The moved file changed since the move; undo refused.")
             if os.path.lexists(original):
                 raise ActionError("Something now exists at the original location; nothing was overwritten.")
             original.parent.mkdir(parents=True, exist_ok=True)
+            self._check_dir_chain(original.parent, root)  # again, now that the folders exist
             os.rename(moved, original)
         except (ActionError, OSError) as e:
             store.log_action(act["report_id"], act["file_id"], "undo", str(moved), str(original),

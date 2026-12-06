@@ -4,6 +4,19 @@ Each release is listed here, newest first. Version numbers follow `MAJOR.MINOR.P
 - a new feature bumps MINOR (0.1.0 → 0.2.0)
 - a fix only bumps PATCH (0.2.0 → 0.2.1)
 
+## [Unreleased]
+
+### Fixed (from the author's line-by-line code review, see CODE_REVIEW.md)
+- **Undo** now checks the same folder boundaries as Move: both paths must stay inside the scanned folder, with no links in the folder chain.
+- **Recycle** now confirms the file actually went into the Windows Recycle Bin, and warns if it can't confirm that.
+- **Duplicate checker** confirms it opened the same file it just checked, and skips a file that was swapped in between. The "edited during the scan" message now says only what WOOA did.
+- **AI checker** no longer rejects harmless uses of "format" (like "PDF format"); it still blocks formatting a drive. Two new tests (rows 14–15): 50 tests in total.
+
+### Changed
+- The demo PDF message now says the PDF has no readable text instead of assuming it's a scanned image.
+- Page display fixes: no stray "null" text, and no AI reason shown on recycled files.
+- Final project report added with a demo screenshot.
+
 ## [0.2.0] - 2026-12-06
 
 The 48 passing fixtures cover six areas: scan scope, duplicate verification, extraction, local AI endpoint policy, candidate validation, and history/export. The process snapshot, browser server and confirmed file actions do not have dedicated automated fixtures.

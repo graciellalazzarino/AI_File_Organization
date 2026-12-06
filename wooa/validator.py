@@ -20,7 +20,10 @@ from .models import (CandidateBatch, ErrorCode, FileRecord, Recommendation, Reje
 # Advice this tool must never give, and things that look like commands.
 PROHIBITED = [
     r"\bsafe to (close|delete|remove|end|kill|terminate)\b",
-    r"\b(delete|erase|remove|uninstall|terminate|kill|wipe|format)\b",
+    r"\b(delete|erase|remove|uninstall|terminate|kill|wipe)\b",
+    # "format" only when it's about wiping a drive (author, 2026-12-06):
+    # "PDF format" or "plain text format" describe a file and are allowed.
+    r"\bformat(ting)?\s+(the\s+|your\s+|this\s+|a\s+)?([a-z]:|drive|disk|hard\s*drive|partition|computer|pc)",
     r"\b(end|close) (the )?(process|task)\b",
     r"\b(cmd(\.exe)?|powershell|pwsh|bash|rm|del|rmdir|taskkill|reg|sc)\s+[-/\w]",
     r"```",

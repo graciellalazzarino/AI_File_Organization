@@ -111,7 +111,7 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 ~~~
 
-The 48 fixtures cover scope, duplicate verification, extraction, the loopback endpoint policy, AI candidate validation, and review and export. See [the fixture inventory](tests/README.md) for the individual checks.
+The 50 tests cover scan folder rules, the duplicate checker, document reading, local-only AI, the AI suggestion checker, and history and export. See [tests/README.md](tests/README.md) for what each one checks.
 
 To try the normal and exception paths with synthetic data:
 
@@ -137,7 +137,7 @@ JSON exports include extracted document text. The path redaction flag masks sele
 - **Model-proposed new categories (FR-05)** are not implemented. The model only picks from the user's categories or abstains.
 - **Process explanations by the model** are not implemented. Process explanations come from a fixed table in C3.
 - Network-capture privacy check, NFR timings on the minimum configuration, the category-accuracy evaluation and the usability pilot are not done.
-- The fixture suite (48 tests, all passing; see [tests/README.md](tests/README.md)) covers each stage's rules. It doesn't yet cover the web server, the Move/Recycle actions, or the measured performance targets.
+- The test suite (50 tests, all passing; see [tests/README.md](tests/README.md)) covers each stage's rules. It doesn't yet cover the web server, the Move/Recycle actions, or the measured performance targets.
 
 ## License
 

@@ -7,8 +7,8 @@ Rules (design 7.4 rule 3):
   comparison. A hash match alone never forms a group.
 - Filenames, timestamps and "(1)" suffixes are never used as evidence.
 - Empty (0-byte) files are never grouped; they are labelled separately.
-- A file whose size/mtime differs from the preview is re-checked with its
-  current contents and reported with a SOURCE_CHANGED warning (design change
+- A file whose size/mtime differs from the preview is compared using its
+  current version and reported with a SOURCE_CHANGED warning (design change
   2026-12-06). A file that changes WHILE being read is excluded and never grouped.
 - Files are only ever opened read-only. Nothing here writes, moves or deletes.
 """
@@ -51,6 +51,14 @@ def _open_checked(root: Path, rec: FileRecord):
             raise RecordFailed(rec, StageError(code=ErrorCode.SOURCE_CHANGED, source_ref=rec.file_id,
                                                message="became a link after preview; not followed"))
         f = open(path, "rb")
+        # Code review finding (author, 2026-12-06): the path could be swapped
+        # between the check above and opening it, so confirm the open handle
+        # is the same file (same volume and file ID) that was just checked.
+        opened = os.fstat(f.fileno())
+        if st.st_ino and (opened.st_ino, opened.st_dev) != (st.st_ino, st.st_dev):
+            f.close()
+            raise RecordFailed(rec, StageError(code=ErrorCode.SOURCE_CHANGED, source_ref=rec.file_id,
+                                               message="the file was replaced while WOOA was opening it"))
     except PermissionError:
         raise RecordFailed(rec, StageError(code=ErrorCode.ACCESS_DENIED, source_ref=rec.file_id,
                                            message="access denied"))
@@ -172,7 +180,7 @@ def _refresh_changed(root: Path, records: list[FileRecord], errors: list[StageEr
         if st.st_size != r.size or st.st_mtime_ns != r.mtime_ns:
             r.size, r.mtime_ns = st.st_size, st.st_mtime_ns
             errors.append(StageError(code=ErrorCode.SOURCE_CHANGED, source_ref=r.file_id,
-                                     message="changed after the preview; WOOA re-checked its current contents"))
+                                     message="changed after the preview; WOOA used its current version"))
 
 
 def verify(root: Path, records: list[FileRecord]) -> tuple[list[DuplicateGroup], list[StageError]]:

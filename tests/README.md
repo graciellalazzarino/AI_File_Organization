@@ -1,6 +1,6 @@
 # Fixture test suite
 
-48 tests, all passing. Run them with:
+50 tests, all passing. Run them with:
 
 ```powershell
 python -m pytest -v
@@ -11,7 +11,7 @@ Every **expected result** was decided by the author (AGENTS.md rule 6). The AI o
 | File | Stage | Tests | What it proves |
 |---|---|---|---|
 | `test_c4_duplicates.py` | C4 duplicate checker | 7 | Renamed copies are grouped; same name, same size, or empty files are not; edited or deleted files are handled |
-| `test_c7_validator.py` | C7 AI safety checks | 13 | Unknown categories, made-up evidence, deletion advice and commands are rejected; content that only mentions deleting is kept |
+| `test_c7_validator.py` | C7 AI safety checks | 15 | Unknown categories, made-up evidence, deletion advice, drive formatting and commands are rejected; content that only mentions deleting, or a file format, is kept |
 | `test_c2_scope.py` | C2 scan folder rules | 8 | System, program, network, whole-drive and app-data folders are refused; limits are announced; links aren't followed |
 | `test_c5_extractor.py` | C5 document reading | 8 | Text, Word and PDF reading; image-only, password-protected, damaged, old-format and oversized files; long files cut short |
 | `test_c6_ai.py` | C6 local AI | 6 | Only this computer's AI is allowed; AI reported unavailable when Ollama isn't running |

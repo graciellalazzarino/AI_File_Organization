@@ -362,7 +362,8 @@ function plainProblem(p) {
   if (/legacy Word/.test(msg)) return 'Old .doc format: contents could not be read (save it as .docx).';
   if (/password-protected|encrypted/.test(msg)) return 'This PDF is password-protected, so its text could not be read.';
   if (/broken or damaged/.test(msg)) return 'This file is broken or damaged, so it could not be opened.';
-  if (/re-checked/.test(msg)) return 'This file was edited during the scan. WOOA re-checked it, and the results use its newest version.';
+  if (/current version/.test(msg)) return 'This file was edited during the scan. The results use its newest version.';
+  if (/replaced while/.test(msg)) return 'This file was swapped for another one while WOOA was opening it, so it was skipped. Scan again.';
   if (/changed/.test(msg)) return 'The file changed while WOOA was reading it. Scan again to check it.';
   if (/access denied/i.test(msg)) return 'Windows did not allow this file to be read.';
   return msg.charAt(0).toUpperCase() + msg.slice(1);
@@ -488,11 +489,12 @@ async function planAction(f, action, subfolder) {
     next.onclick = async () => {
       next.disabled = true;
       try {
-        await api('/api/actions/execute', {token: p.token});
+        const done = await api('/api/actions/execute', {token: p.token});
         $('actionDlg').close();
         const hadTwin = action === 'recycle' && f.duplicate && (f.duplicate.active ?? f.duplicate.others.length > 0);
-        toast(action === 'move' ? `${f.name} moved to "${folderOf(p.to)}". You can undo this on the file.`
-                                : `${f.name} sent to the Recycle Bin.` + (hadTwin ? ' Its copy is no longer marked as a duplicate.' : ''));
+        if (done.warning) alert(`${f.name}: ${done.warning}`);  // can't confirm it's restorable: make sure it's seen
+        else toast(action === 'move' ? `${f.name} moved to "${folderOf(p.to)}". You can undo this on the file.`
+                                     : `${f.name} sent to the Recycle Bin.` + (hadTwin ? ' Its copy is no longer marked as a duplicate.' : ''));
         await loadReport(view.report.report_id);
       } catch (e) { body.append(el('p', {class: 'error', text: 'Not done: ' + e.message})); }
     };
