@@ -156,6 +156,8 @@ function el(tag, attrs = {}, ...kids) {
   for (const kid of kids) if (kid != null) e.append(kid);
   return e;
 }
+// Put children into a node, skipping empty parts (null would show as the word "null").
+function fill(node, ...kids) { node.replaceChildren(...kids.filter(k => k != null && k !== false)); }
 async function api(path, body) {
   const opts = {headers: {'X-WOOA-Token': TOKEN}};
   if (body !== undefined) { opts.method = 'POST'; opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
@@ -184,7 +186,7 @@ function selectFolder(path) {
 async function loadQuick() {
   const {folders} = await api('/api/quick-folders');
   const icons = {Downloads:'⬇', Documents:'📄', Desktop:'🖥', Pictures:'🖼', Videos:'🎬', Music:'🎵'};
-  $('quick').replaceChildren(...folders.map(f => {
+  fill($('quick'), ...folders.map(f => {
     const b = el('button', {'data-path': f.path, onclick: () => { if (f.cloud) $('optCloud').checked = true; selectFolder(f.path); }},
       el('span', {text: (icons[f.name] || '📁') + ' ' + f.name + (f.cloud ? ' (OneDrive)' : '')}), el('small', {text: f.path}));
     return b;
@@ -203,7 +205,7 @@ async function browseTo(path) {
       const full = d.absolute ? name : (d.path.replace(/\\$/, '') + '\\' + name);
       return el('button', {text: d.absolute ? name : name, onclick: () => browseTo(full)});
     });
-    $('dirs').replaceChildren(...(dirs.length ? dirs : [el('p', {class: 'muted small', text: 'No subfolders.'})]));
+    fill($('dirs'), ...(dirs.length ? dirs : [el('p', {class: 'muted small', text: 'No subfolders.'})]));
   } catch (e) { $('browseNote').textContent = e.message; }
 }
 let picking = false;
@@ -233,7 +235,7 @@ $('scanBtn').onclick = async () => {
     const p = await api('/api/preview', {folder: selected, allow_cloud: $('optCloud').checked, include_processes: $('optProc').checked});
     previewId = p.preview_id;
     const body = $('previewBody');
-    body.replaceChildren(
+    fill(body, 
       el('div', {}, el('div', {class: 'muted small', text: 'Folder'}), el('div', {class: 'pathline', text: p.root})),
       el('p', {text: `${p.file_count} files (${fmtSize(p.total_bytes)}) will be read. Contents are only read for PDF, DOCX and TXT files.`}),
       $('optProc').checked ? el('p', {class: 'small', text: '✔ A read-only snapshot of running programs will be taken.'}) : null,
@@ -274,7 +276,7 @@ async function pollJob(id) {
 // ---------------------------------------------------------------- results
 async function loadHistory(current) {
   const {reports} = await api('/api/reports');
-  $('history').replaceChildren(...reports.map(r => el('option', {value: r.report_id, selected: r.report_id === current,
+  fill($('history'), ...reports.map(r => el('option', {value: r.report_id, selected: r.report_id === current,
     text: `${new Date(r.created_at).toLocaleString()} - ${r.root} (${r.files} files)`})));
 }
 $('history').onchange = () => loadReport($('history').value);
@@ -292,16 +294,16 @@ function render() {
   const flagged = all.filter(f => f.flag);
   const stats = [['Files', all.length], ['Duplicate groups', r.duplicate_groups], ['AI suggestions', all.filter(f => f.category && f.category.from_model && f.category.kind === 'category_placement').length],
                  ['Flagged', flagged.length], ['Moved / recycled', all.filter(f => f.status !== 'present').length]];
-  $('stats').replaceChildren(...stats.map(([k, v]) => el('div', {class: 'stat'}, el('span', {class: 'muted small', text: k}), el('b', {text: String(v)}))));
+  fill($('stats'), ...stats.map(([k, v]) => el('div', {class: 'stat'}, el('span', {class: 'muted small', text: k}), el('b', {text: String(v)}))));
 
   $('attention').classList.toggle('hidden', !flagged.length);
-  $('attentionList').replaceChildren(...flagged.map(f => el('li', {}, el('a', {href: '#file-' + f.file_id, text: f.rel_path}), document.createTextNode(f.flag.note ? ' - ' + f.flag.note : ''))));
+  fill($('attentionList'), ...flagged.map(f => el('li', {}, el('a', {href: '#file-' + f.file_id, text: f.rel_path}), document.createTextNode(f.flag.note ? ' - ' + f.flag.note : ''))));
 
   const q = $('search').value.trim().toLowerCase();
   const only = $('onlyAttention').checked;
   const match = f => (!q || [f.rel_path, f.category?.proposed_category].some(v => (v || '').toLowerCase().includes(q)))
     && (!only || f.flag || f.duplicate || f.problems.length);
-  $('sections').replaceChildren(...view.sections.map(s => {
+  fill($('sections'), ...view.sections.map(s => {
     const files = s.files.filter(match);
     if (!files.length) return null;
     return el('details', {class: 'section', open: true},
@@ -313,7 +315,7 @@ function render() {
   $('memorySection').classList.toggle('hidden', !m);
   if (m) {
     $('memCount').textContent = `${fmtSize(m.used)} of ${fmtSize(m.total_ram)} in use`;
-    $('memory').replaceChildren(el('p', {class: 'small muted', text: `Measured ${new Date(m.sample_time).toLocaleString()} · ${m.count} programs running · ${m.metric}. This list is information only; WOOA never closes programs.`}),
+    fill($('memory'), el('p', {class: 'small muted', text: `Measured ${new Date(m.sample_time).toLocaleString()} · ${m.count} programs running · ${m.metric}. This list is information only; WOOA never closes programs.`}),
       ...m.processes.map(p => el('div', {class: 'file'}, el('div', {class: 'fname', text: p.title}),
         el('div', {class: 'badges'}, el('span', {class: 'badge fact', text: 'MEASURED'}), el('span', {class: 'badge', text: 'uncertainty ' + p.uncertainty})),
         el('p', {class: 'why', text: p.rationale}), el('p', {class: 'why muted', text: p.likely_consequence}))));
@@ -322,7 +324,7 @@ function render() {
                   ...view.rejections.map(j => ({t: 'Rejected AI suggestion', d: `${(j.candidate || {}).file_id || ''}: ${j.reason}`}))];
   $('issuesSection').classList.toggle('hidden', !issues.length);
   $('issueCount').textContent = String(issues.length);
-  $('issues').replaceChildren(...issues.map(i => el('div', {class: 'file'}, el('div', {class: 'fname', text: i.t}), el('div', {class: 'fmeta', text: i.d}))));
+  fill($('issues'), ...issues.map(i => el('div', {class: 'file'}, el('div', {class: 'fname', text: i.t}), el('div', {class: 'fmeta', text: i.d}))));
 }
 const sectionIcon = n => ({Documents:'📄', Images:'🖼', Video:'🎬', Audio:'🎵', Archives:'🗜', 'Installers & programs':'⚙', 'Code & data':'💻'}[n] || '📦');
 $('search').addEventListener('input', () => view && render());
@@ -356,7 +358,7 @@ function fileLines(f) {
 const folderOf = p => { const root = view.report.root.replace(/[\\/]+$/, ''); const rel = p.startsWith(root) ? p.slice(root.length + 1) : p; const parts = rel.split(/[\\/]/); parts.pop(); return parts.join('\\') || '(top folder)'; };
 function plainProblem(p) {
   const msg = p.replace(/^[A-Z_]+: /, '');
-  if (/image-only/.test(msg)) return 'This PDF is a scanned image, so its text could not be read.';
+  if (/image-only|no text layer/.test(msg)) return 'This PDF has no text WOOA can read (it may be a scanned image).';
   if (/legacy Word/.test(msg)) return 'Old .doc format: contents could not be read (save it as .docx).';
   if (/password-protected|encrypted/.test(msg)) return 'This PDF is password-protected, so its text could not be read.';
   if (/broken or damaged/.test(msg)) return 'This file is broken or damaged, so it could not be opened.';
@@ -387,7 +389,7 @@ function fileCard(f) {
   if (f.status === 'moved') acts.push(el('button', {text: '↶ Undo move', onclick: () => undo(f)}));
   if (f.status !== 'recycled') acts.push(el('button', {text: 'Show in Explorer', onclick: () => api('/api/open-location', {report_id: view.report.report_id, file_id: f.file_id, current: f.current}).catch(e => toast(e.message))}));
 
-  const showWhy = c && c.kind === 'category_placement' && c.from_model && c.rationale && c.review_status === 'pending_review' && c.method !== 'user correction';
+  const showWhy = !gone && c && c.kind === 'category_placement' && c.from_model && c.rationale && c.review_status === 'pending_review' && c.method !== 'user correction';
   return el('div', {class: 'file' + (f.flag ? ' flagged' : '') + (gone ? ' gone' : ''), id: 'file-' + f.file_id},
     el('div', {class: 'fname', text: f.name}),
     el('div', {class: 'fmeta', text: `${f.folder === '.' ? '(top folder)' : f.folder} · ${fmtSize(f.size)} · modified ${fmtDate(f.mtime_ns)}`}),
@@ -448,7 +450,7 @@ function startMove(f) {
     catch (e) { err.textContent = e.message; }
     finally { movePicking = false; browseBtn.textContent = '📂 Browse…'; }
   }});
-  body.replaceChildren(
+  fill(body, 
     el('p', {text: 'Which folder should it go in?'}),
     el('div', {class: 'row'}, el('div', {style: 'flex:1;min-width:200px'}, input), browseBtn),
     el('p', {class: 'small muted', text: `Type a folder name or browse. It must be inside ${view.report.root}. A new folder is created if needed.`}),
@@ -472,7 +474,7 @@ async function planAction(f, action, subfolder) {
           ? el('p', {text: '✔ An identical copy stays at: ' + f.duplicate.others.join(', ')})
           : el('p', {class: 'warnbox', text: '⚠ No identical copy was found. This is the only copy of this file.'}))
       : null;
-    body.replaceChildren(
+    fill(body, 
       el('p', {class: 'fname', style: 'font-size:1.1rem', text: headline}),
       twin,
       el('details', {class: 'small'}, el('summary', {text: 'Show exact paths'}),
@@ -496,7 +498,7 @@ async function planAction(f, action, subfolder) {
     };
     if (!$('actionDlg').open) $('actionDlg').showModal();
   } catch (e) {
-    if (!$('actionDlg').open) { body.replaceChildren(); next.disabled = true; $('actionDlg').showModal(); }
+    if (!$('actionDlg').open) { fill(body, ); next.disabled = true; $('actionDlg').showModal(); }
     body.append(el('p', {class: 'error', text: e.message}));
   }
 }
