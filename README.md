@@ -1,6 +1,33 @@
 # Windows Optimization and Organization Assistant (WOOA)
 
-CEN 4010 Final Project prototype. It's an on-demand, **read-only**, **local-only** analysis pipeline for a personal Windows machine. It reports measured facts (memory use, byte-verified duplicate files) and reviewable suggestions (document categories from a local model).
+CEN 4010 Final Project prototype. WOOA scans a folder you choose on your Windows PC, finds exact duplicate files, groups files by type, suggests categories with an optional local AI, and lets you flag, move or recycle files. Each move or recycle needs your own confirmation. Everything runs **on your own computer**: no files, names or paths are sent anywhere.
+
+## Install on a Windows PC (for example, your laptop)
+
+**1. Install Python** (skip if you already have Python 3.12 or newer)
+Download it from [python.org/downloads](https://www.python.org/downloads/) and run the installer. **Tick "Add python.exe to PATH"** on the first screen.
+
+**2. Download WOOA**
+Go to the [latest release](https://github.com/graciellalazzarino/AI_File_Organization/releases/latest) and download the **Source code (zip)**. Or, on the main repository page, click **Code → Download ZIP**.
+Right-click the ZIP → **Extract All…**, and put the folder somewhere you'll find it, such as `Documents\WOOA`.
+
+**3. Run setup once**
+Open the extracted folder and double-click **`Setup-WOOA.bat`**. It installs the Python packages WOOA needs (about a minute) and doesn't touch your files.
+If Windows shows "Windows protected your PC", click **More info → Run anyway**. The file is a plain text script; you can open it in Notepad to read it first.
+
+**4. Start WOOA**
+Double-click **`Start-WOOA.bat`**. Your browser opens WOOA at `http://127.0.0.1:8765/`. Keep the black window open while you use WOOA, and close it when you're done.
+
+**5. Optional: AI category suggestions**
+Install [Ollama](https://ollama.com/download), then open PowerShell and run `ollama pull llama3.2:1b` once (about 1.3 GB). Without Ollama, everything else still works; AI suggestions are just skipped.
+
+**Updating later:** download the new release ZIP and extract it over the old folder (or into a new one), then run `Setup-WOOA.bat` again. Your scan history and flags are kept separately in `%LOCALAPPDATA%\WOOA`, so they carry over. [CHANGELOG.md](CHANGELOG.md) lists what changed in each version.
+
+**What WOOA can and can't do:** it can't scan Windows or program folders, and it reads at most 500 files / 500 MB per scan. It only moves files within the folder you scanned, never overwrites, and recycles to the Recycle Bin (never permanent delete). Accepting a category records your choice; it doesn't move anything.
+
+---
+
+## For developers
 
 **Accepting a recommendation records a decision. It never performs an action.** Files are only changed through the separate Move / Recycle flow, which requires explicit per-file confirmation (see below). The tool never ends processes and never permanently deletes files.
 
@@ -19,7 +46,7 @@ CEN 4010 Final Project prototype. It's an on-demand, **read-only**, **local-only
 
 Data contracts live in `wooa/models.py` (section 7.3).
 
-## Setup
+## Developer setup
 
 Requires Python 3.12+.
 

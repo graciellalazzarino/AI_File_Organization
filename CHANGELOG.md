@@ -1,0 +1,35 @@
+# Changelog
+
+Each release is listed here, newest first. Version numbers follow `MAJOR.MINOR.PATCH`:
+- a new feature bumps MINOR (0.1.0 → 0.2.0)
+- a fix only bumps PATCH (0.2.0 → 0.2.1)
+
+## [0.1.0] - 2026-12-05
+
+First release.
+
+### Added
+- **Web interface** (`Start-WOOA.bat` or `python -m wooa serve`), running on this computer only:
+  - choose a folder with quick picks (Downloads, Documents, …), the Windows folder picker, a list, or a typed path
+  - see exactly which files will be read, then confirm the scan
+  - results grouped by file type: Documents, Images, Video, Audio, Archives, Installers & programs, Code & data, Other
+  - per file: flag with a note ("Needs your attention" list), accept or reject the AI's category, set a category, show in Explorer
+  - **Move** (within the scanned folder, undo available) and **Recycle** (Windows Recycle Bin). Each needs an explicit per-file confirmation and a fresh check that the file is unchanged.
+  - duplicate status updates when one copy is recycled
+  - memory-use snapshot of running programs (information only)
+  - previous scans list
+- **Analysis pipeline:**
+  - scope gate that refuses system, app, network and cloud folders
+  - byte-verified duplicate detection (names are never used as evidence)
+  - PDF/DOCX/TXT text extraction in an isolated worker
+  - optional local AI categories via Ollama (loopback only), with a validator that rejects unsafe or unsupported suggestions
+- **History:** append-only history of review decisions, flags and file actions (SQLite in `%LOCALAPPDATA%\WOOA`)
+- **Command line:** `scan`, `show`, `review`, `history`, `export`, `check-ai`
+- `Setup-WOOA.bat` and `Start-WOOA.bat` for one-click install and launch
+- Report viewer (`dashboard/dashboard.html`), demo folder script, 48 fixture test skeletons (expected results still to be written by the author)
+
+### Known limitations
+- Scans up to 500 files / 500 MB per folder.
+- The small AI model (llama3.2:1b) often picks the wrong category; review every suggestion.
+- The parser worker isn't OS-sandboxed yet; scan your own files, not untrusted downloads.
+- Works on this computer only; there's no access from other devices.
